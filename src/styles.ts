@@ -3,6 +3,9 @@ export function prepareStyles(prefix: string, styleStr: string) {
   style.replaceSync(styleStr);
   for (let i = 0; i < style.cssRules.length; i++) {
     const cssRule = style.cssRules[i] as CSSStyleRule;
+    if (!cssRule.selectorText) {
+      continue;
+    }
     cssRule.selectorText = addClassPrefix(cssRule.selectorText, prefix);
   }
   return [style];
