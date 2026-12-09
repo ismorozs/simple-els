@@ -71,6 +71,8 @@ type IStateOnMessageHandler = (
 
 type IStateChangeArgs = Record<string, any>;
 
+type IComponentChangesList = [IStateChangeArgs, string][];
+
 type IStateBindingValueChange = {
   prevValue?: any;
   newValue?: any;

@@ -113,14 +113,7 @@ export function setupComponentMarkup(
 
     if (isParent) {
       if (!isRendered) {
-        const childrenApi = createChildrenApi(binding);
-        const diffs = getChildrenDifference(value.value, []);
-        for (let operation of CHILDREN_LIST_OPERATIONS) {
-          diffs[operation as keyof typeof diffs].forEach((val) => {
-            childrenApi[operation as keyof typeof diffs].apply(null, [val]);
-          });
-        }
-
+        updateChildrenList(binding, value.value, []);
         updateAnonymousChildren(state);
       }
 
@@ -298,30 +291,17 @@ function updateComponentAfterChange(
 ) {
   forEach(realChanges, (name, change) => {
     const binding = state.bindings[name];
-    const { el, children, isParent } = binding;
 
-    if (isParent) {
+    if (binding?.isParent) {
       const { newValue, prevValue } = change[UTIL_KEYS.VALUE];
-      const childrenApi = createChildrenApi(binding);
-      const diffs = getChildrenDifference(newValue, prevValue);
-
-      for (let operation of CHILDREN_LIST_OPERATIONS) {
-        const values = diffs[operation as keyof typeof diffs];
-        values.forEach((val) => {
-          if (operation === DESTROY_OP && children.length) {
-            runStateChangeListeners(false, children[val.index].state);
-          }
-          childrenApi[operation as keyof typeof diffs].apply(null, [val]);
-        });
-      }
-
+      updateChildrenList(binding, newValue, prevValue);
       binding.isRendered = true;
       return;
     }
 
     forEach(
       change,
-      (type, value) => !value.isSame && applyToMarkup(el, type, value.newValue),
+      (type, value) => !value.isSame && applyToMarkup(binding?.el, type, value.newValue),
     );
   });
 
@@ -479,8 +459,8 @@ export function createChildrenApi(
 }
 
 function getChildrenDifference(
-  news: [IStateChangeArgs, string][],
-  prevs: [IStateChangeArgs, string][],
+  news: IComponentChangesList,
+  prevs: IComponentChangesList,
 ) {
   const destroy: IChildrenAPIArgs[] = [];
   const set: IChildrenAPIArgs[] = [];
@@ -523,6 +503,20 @@ function getChildrenDifference(
   });
 
   return { [DESTROY_OP]: destroy, set, insert, push };
+}
+
+function updateChildrenList (parentBinding: IBinding, newValues: IComponentChangesList, prevValues: IComponentChangesList) {
+  const { children } = parentBinding;
+  const childrenApi = createChildrenApi(parentBinding);
+  const diffs = getChildrenDifference(newValues, prevValues);
+  for (let operation of CHILDREN_LIST_OPERATIONS) {
+    diffs[operation as keyof typeof diffs].forEach((val) => {
+      if (operation === DESTROY_OP && children.length) {
+        runStateChangeListeners(false, children[val.index].state);
+      }
+      childrenApi[operation as keyof typeof diffs].apply(null, [val]);
+    });
+  }
 }
 
 function updateAnonymousChildren(state: IState) {

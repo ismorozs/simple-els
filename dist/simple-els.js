@@ -525,6 +525,7 @@ function addChildMarkup(parentNode, component, options) {
     let el;
     if (isNoShadow) {
         el = markup;
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, ...styles];
     }
     else {
         el = document.createElement("div");
@@ -841,13 +842,7 @@ function setupComponentMarkup(markupPointers, state, args) {
         const { [_consts__WEBPACK_IMPORTED_MODULE_2__.UTIL_KEYS.VALUE]: value } = values || {};
         if (isParent) {
             if (!isRendered) {
-                const childrenApi = createChildrenApi(binding);
-                const diffs = getChildrenDifference(value.value, []);
-                for (let operation of _consts__WEBPACK_IMPORTED_MODULE_2__.CHILDREN_LIST_OPERATIONS) {
-                    diffs[operation].forEach((val) => {
-                        childrenApi[operation].apply(null, [val]);
-                    });
-                }
+                updateChildrenList(binding, value.value, []);
                 updateAnonymousChildren(state);
             }
             binding.parentState = state;
@@ -954,24 +949,13 @@ function updateDependencies(key, state, realChanges, changes) {
 function updateComponentAfterChange(state, realChanges) {
     (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(realChanges, (name, change) => {
         const binding = state.bindings[name];
-        const { el, children, isParent } = binding;
-        if (isParent) {
+        if (binding?.isParent) {
             const { newValue, prevValue } = change[_consts__WEBPACK_IMPORTED_MODULE_2__.UTIL_KEYS.VALUE];
-            const childrenApi = createChildrenApi(binding);
-            const diffs = getChildrenDifference(newValue, prevValue);
-            for (let operation of _consts__WEBPACK_IMPORTED_MODULE_2__.CHILDREN_LIST_OPERATIONS) {
-                const values = diffs[operation];
-                values.forEach((val) => {
-                    if (operation === _consts__WEBPACK_IMPORTED_MODULE_2__.DESTROY_OP && children.length) {
-                        (0,_lifecycle__WEBPACK_IMPORTED_MODULE_3__.runStateChangeListeners)(false, children[val.index].state);
-                    }
-                    childrenApi[operation].apply(null, [val]);
-                });
-            }
+            updateChildrenList(binding, newValue, prevValue);
             binding.isRendered = true;
             return;
         }
-        (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(change, (type, value) => !value.isSame && (0,_html__WEBPACK_IMPORTED_MODULE_0__.applyToMarkup)(el, type, value.newValue));
+        (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(change, (type, value) => !value.isSame && (0,_html__WEBPACK_IMPORTED_MODULE_0__.applyToMarkup)(binding?.el, type, value.newValue));
     });
     updateAnonymousChildren(state);
     const changedKeys = (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.getFilteredKeys)(realChanges, (k, v) => !!v[_consts__WEBPACK_IMPORTED_MODULE_2__.UTIL_KEYS.VALUE] &&
@@ -1115,6 +1099,19 @@ function getChildrenDifference(news, prevs) {
     });
     return { [_consts__WEBPACK_IMPORTED_MODULE_2__.DESTROY_OP]: destroy, set, insert, push };
 }
+function updateChildrenList(parentBinding, newValues, prevValues) {
+    const { children } = parentBinding;
+    const childrenApi = createChildrenApi(parentBinding);
+    const diffs = getChildrenDifference(newValues, prevValues);
+    for (let operation of _consts__WEBPACK_IMPORTED_MODULE_2__.CHILDREN_LIST_OPERATIONS) {
+        diffs[operation].forEach((val) => {
+            if (operation === _consts__WEBPACK_IMPORTED_MODULE_2__.DESTROY_OP && children.length) {
+                (0,_lifecycle__WEBPACK_IMPORTED_MODULE_3__.runStateChangeListeners)(false, children[val.index].state);
+            }
+            childrenApi[operation].apply(null, [val]);
+        });
+    }
+}
 function updateAnonymousChildren(state) {
     (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(state.bindings, (_, childrenBinding) => {
         if (childrenBinding?.isAnonymous) {
@@ -1143,6 +1140,9 @@ function prepareStyles(prefix, styleStr) {
     style.replaceSync(styleStr);
     for (let i = 0; i < style.cssRules.length; i++) {
         const cssRule = style.cssRules[i];
+        if (!cssRule.selectorText) {
+            continue;
+        }
         cssRule.selectorText = addClassPrefix(cssRule.selectorText, prefix);
     }
     return [style];
