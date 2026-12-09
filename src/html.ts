@@ -207,6 +207,7 @@ export function addChildMarkup(
 
   if (isNoShadow) {
     el = markup;
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, ...styles];
   } else {
     el = document.createElement("div");
     const host = el.attachShadow({ mode: "open" });
