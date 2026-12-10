@@ -29,6 +29,8 @@ export const REACTIVE_TYPES = [
   undefined,
 ];
 
+export const T_VALUE = "_"; 
+
 export const NO_EVENT_TYPES = REACTIVE_TYPES.concat([UTIL_KEYS.ON_CHANGE]);
 
 export const EMPTY_FN = () => {};

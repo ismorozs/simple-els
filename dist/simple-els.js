@@ -121,6 +121,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   NO_EVENT_TYPES: () => (/* binding */ NO_EVENT_TYPES),
 /* harmony export */   REACTIVE_TYPES: () => (/* binding */ REACTIVE_TYPES),
 /* harmony export */   STATE_BEHAVIOUR_DELIMITER: () => (/* binding */ STATE_BEHAVIOUR_DELIMITER),
+/* harmony export */   T_VALUE: () => (/* binding */ T_VALUE),
 /* harmony export */   UTIL_KEYS: () => (/* binding */ UTIL_KEYS)
 /* harmony export */ });
 const STATE_BEHAVIOUR_DELIMITER = "_";
@@ -149,6 +150,7 @@ const REACTIVE_TYPES = [
     UTIL_KEYS.VALUE,
     undefined,
 ];
+const T_VALUE = "_";
 const NO_EVENT_TYPES = REACTIVE_TYPES.concat([UTIL_KEYS.ON_CHANGE]);
 const EMPTY_FN = () => { };
 const CHILDREN_LIST_OPERATIONS = [DESTROY_OP, "set", "insert", "push"];
@@ -165,6 +167,7 @@ const FORM_TAGS = ["INPUT", "SELECT", "TEXTAREA"];
 
 __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   throwBindingNotDeclaredInMarkupError: () => (/* binding */ throwBindingNotDeclaredInMarkupError),
 /* harmony export */   throwIllegalBindingNameError: () => (/* binding */ throwIllegalBindingNameError),
 /* harmony export */   throwNoDeclaredDependencyError: () => (/* binding */ throwNoDeclaredDependencyError)
 /* harmony export */ });
@@ -172,11 +175,17 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _helpers__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./helpers */ "./src/helpers.ts");
 
 
+function shouldBeAddedToMarkupText(name) {
+    return `It should be added to markup as @${(0,_helpers__WEBPACK_IMPORTED_MODULE_1__.toDashCase)(name)}`;
+}
 function throwIllegalBindingNameError(name) {
     throwError(`Binding @${name} can't be added in the markup, because this name is reserved by the library.\nOther reserved names: ${(0,_helpers__WEBPACK_IMPORTED_MODULE_1__.map)(_consts__WEBPACK_IMPORTED_MODULE_0__.UTIL_KEYS, (_, v) => v)}`);
 }
 function throwNoDeclaredDependencyError(name, dependant) {
     throwError(`Dependency '${name}' is used for '${dependant}', but is not declared as a state value of the component.`);
+}
+function throwBindingNotDeclaredInMarkupError(name) {
+    throwError(`Tried to change binding "${name}", but it is not declared in markup.\n${shouldBeAddedToMarkupText(name)}`);
 }
 function throwError(text) {
     throw new Error(text);
@@ -203,6 +212,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   getParamNames: () => (/* binding */ getParamNames),
 /* harmony export */   isArray: () => (/* binding */ isArray),
 /* harmony export */   isDOMElement: () => (/* binding */ isDOMElement),
+/* harmony export */   isEmpty: () => (/* binding */ isEmpty),
 /* harmony export */   isFunction: () => (/* binding */ isFunction),
 /* harmony export */   isHTMLString: () => (/* binding */ isHTMLString),
 /* harmony export */   isNumber: () => (/* binding */ isNumber),
@@ -365,6 +375,9 @@ function get(obj, path, def) {
 }
 function getFilteredKeys(obj, cb) {
     return map(filter(obj, (k, v) => cb(k, v)), (k) => k);
+}
+function isEmpty(obj) {
+    return !Object.keys(obj).length;
 }
 
 
@@ -781,6 +794,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _helpers__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./helpers */ "./src/helpers.ts");
 /* harmony import */ var _consts__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./consts */ "./src/consts.ts");
 /* harmony import */ var _lifecycle__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./lifecycle */ "./src/lifecycle.ts");
+/* harmony import */ var _error__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./error */ "./src/error.ts");
+
 
 
 
@@ -849,6 +864,9 @@ function setupComponentMarkup(markupPointers, state, args) {
             return;
         }
         const eventListeners = (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.filter)(binding.values, (type, value) => isEventListener(type, value.value));
+        if (!(0,_helpers__WEBPACK_IMPORTED_MODULE_1__.isEmpty)(eventListeners) && !el?.el) {
+            (0,_error__WEBPACK_IMPORTED_MODULE_4__.throwBindingNotDeclaredInMarkupError)(name);
+        }
         (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(eventListeners, (event, cb) => (0,_html__WEBPACK_IMPORTED_MODULE_0__.setupEventListener)(el?.el, event, cb.value, createStateApi(state)));
     });
     return createStateApi(state);
@@ -955,7 +973,14 @@ function updateComponentAfterChange(state, realChanges) {
             binding.isRendered = true;
             return;
         }
-        (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(change, (type, value) => !value.isSame && (0,_html__WEBPACK_IMPORTED_MODULE_0__.applyToMarkup)(binding?.el, type, value.newValue));
+        (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(change, (type, value) => {
+            if (!value.isSame && binding) {
+                if (!binding.el?.el && (type !== _consts__WEBPACK_IMPORTED_MODULE_2__.T_VALUE || type === _consts__WEBPACK_IMPORTED_MODULE_2__.T_VALUE && binding.el?.isFastApply)) {
+                    (0,_error__WEBPACK_IMPORTED_MODULE_4__.throwBindingNotDeclaredInMarkupError)(name);
+                }
+                (0,_html__WEBPACK_IMPORTED_MODULE_0__.applyToMarkup)(binding.el, type, value.newValue);
+            }
+        });
     });
     updateAnonymousChildren(state);
     const changedKeys = (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.getFilteredKeys)(realChanges, (k, v) => !!v[_consts__WEBPACK_IMPORTED_MODULE_2__.UTIL_KEYS.VALUE] &&

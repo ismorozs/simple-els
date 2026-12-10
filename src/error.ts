@@ -1,5 +1,9 @@
 import { UTIL_KEYS } from "./consts";
-import { map } from "./helpers";
+import { map, toDashCase } from "./helpers";
+
+function shouldBeAddedToMarkupText (name: string) {
+  return `It should be added to markup as @${toDashCase(name)}`;
+}
 
 export function throwIllegalBindingNameError(name: string) {
   throwError(
@@ -13,6 +17,14 @@ export function throwNoDeclaredDependencyError(
 ) {
   throwError(
     `Dependency '${name}' is used for '${dependant}', but is not declared as a state value of the component.`,
+  );
+}
+
+export function throwBindingNotDeclaredInMarkupError(
+  name: string
+) {
+  throwError(
+    `Tried to change binding "${name}", but it is not declared in markup.\n${shouldBeAddedToMarkupText(name)}`,
   );
 }
 

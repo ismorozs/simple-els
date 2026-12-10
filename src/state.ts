@@ -10,6 +10,7 @@ import {
   filter,
   toCamelCase,
   getFilteredKeys,
+  isEmpty,
 } from "./helpers";
 import {
   STATE_BEHAVIOUR_DELIMITER,
@@ -19,8 +20,10 @@ import {
   EMPTY_FN,
   CHILDREN_LIST_OPERATIONS,
   NO_EVENT_TYPES,
+  T_VALUE,
 } from "./consts";
 import { runStateChangeListeners } from "./lifecycle";
+import { throwBindingNotDeclaredInMarkupError } from "./error";
 
 export function prepareStateSettings(
   stateBehaviour: IUserStateBehavior = {},
@@ -124,6 +127,11 @@ export function setupComponentMarkup(
     const eventListeners = filter(binding.values, (type, value) =>
       isEventListener(type, value.value),
     );
+
+    if (!isEmpty(eventListeners) && !el?.el) {
+      throwBindingNotDeclaredInMarkupError(name);
+    }
+
     forEach(eventListeners, (event, cb) =>
       setupEventListener(
         el?.el as HTMLElement,
@@ -299,10 +307,14 @@ function updateComponentAfterChange(
       return;
     }
 
-    forEach(
-      change,
-      (type, value) => !value.isSame && applyToMarkup(binding?.el, type, value.newValue),
-    );
+    forEach(change, (type, value) => {
+      if (!value.isSame && binding) {
+        if (!binding.el?.el && (type !== T_VALUE || type === T_VALUE && binding.el?.isFastApply)) {
+          throwBindingNotDeclaredInMarkupError(name);
+        }
+        applyToMarkup(binding.el, type, value.newValue);
+      }
+    });
   });
 
   updateAnonymousChildren(state);
@@ -505,7 +517,11 @@ function getChildrenDifference(
   return { [DESTROY_OP]: destroy, set, insert, push };
 }
 
-function updateChildrenList (parentBinding: IBinding, newValues: IComponentChangesList, prevValues: IComponentChangesList) {
+function updateChildrenList(
+  parentBinding: IBinding,
+  newValues: IComponentChangesList,
+  prevValues: IComponentChangesList,
+) {
   const { children } = parentBinding;
   const childrenApi = createChildrenApi(parentBinding);
   const diffs = getChildrenDifference(newValues, prevValues);

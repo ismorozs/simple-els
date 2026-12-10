@@ -219,3 +219,7 @@ export function getFilteredKeys<T>(
     (k) => k,
   ) as string[];
 }
+
+export function isEmpty (obj: Record<string, unknown>) {
+  return !Object.keys(obj).length;
+}
