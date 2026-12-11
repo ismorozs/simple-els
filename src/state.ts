@@ -23,7 +23,10 @@ import {
   T_VALUE,
 } from "./consts";
 import { runStateChangeListeners } from "./lifecycle";
-import { throwBindingNotDeclaredInMarkupError } from "./error";
+import {
+  throwBindingNotDeclaredInMarkupError,
+  throwNoMountingPointError,
+} from "./error";
 
 export function prepareStateSettings(
   stateBehaviour: IUserStateBehavior = {},
@@ -309,7 +312,10 @@ function updateComponentAfterChange(
 
     forEach(change, (type, value) => {
       if (!value.isSame && binding) {
-        if (!binding.el?.el && (type !== T_VALUE || type === T_VALUE && binding.el?.isFastApply)) {
+        if (
+          !binding.el?.el &&
+          (type !== T_VALUE || (type === T_VALUE && binding.el?.isFastApply))
+        ) {
           throwBindingNotDeclaredInMarkupError(name);
         }
         applyToMarkup(binding.el, type, value.newValue);
@@ -395,7 +401,7 @@ export function createChildrenApi(
     createComponent,
     parentState,
     children,
-    values: { [UTIL_KEYS.VALUE]: value },
+    values: { [T_VALUE]: value },
   } = parentBinding;
 
   const create = (
@@ -404,6 +410,9 @@ export function createChildrenApi(
     isFirst?: boolean,
   ) => {
     const { el } = parentBinding;
+    if (isEmpty(el)) {
+      throwNoMountingPointError(createComponent!);
+    }
 
     const componentApi = createComponent?.(
       value,

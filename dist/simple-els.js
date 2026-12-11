@@ -169,7 +169,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   throwBindingNotDeclaredInMarkupError: () => (/* binding */ throwBindingNotDeclaredInMarkupError),
 /* harmony export */   throwIllegalBindingNameError: () => (/* binding */ throwIllegalBindingNameError),
-/* harmony export */   throwNoDeclaredDependencyError: () => (/* binding */ throwNoDeclaredDependencyError)
+/* harmony export */   throwNoDeclaredDependencyError: () => (/* binding */ throwNoDeclaredDependencyError),
+/* harmony export */   throwNoMountingPointError: () => (/* binding */ throwNoMountingPointError)
 /* harmony export */ });
 /* harmony import */ var _consts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./consts */ "./src/consts.ts");
 /* harmony import */ var _helpers__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./helpers */ "./src/helpers.ts");
@@ -186,6 +187,9 @@ function throwNoDeclaredDependencyError(name, dependant) {
 }
 function throwBindingNotDeclaredInMarkupError(name) {
     throwError(`Tried to change binding "${name}", but it is not declared in markup.\n${shouldBeAddedToMarkupText(name)}`);
+}
+function throwNoMountingPointError(createComponent) {
+    throwError(`Couldn't create a component because there is no mounting point. It may have been removed by another binding property.\nThe component's markup is\n${createComponent.markup?.outerHTML}`);
 }
 function throwError(text) {
     throw new Error(text);
@@ -975,7 +979,8 @@ function updateComponentAfterChange(state, realChanges) {
         }
         (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(change, (type, value) => {
             if (!value.isSame && binding) {
-                if (!binding.el?.el && (type !== _consts__WEBPACK_IMPORTED_MODULE_2__.T_VALUE || type === _consts__WEBPACK_IMPORTED_MODULE_2__.T_VALUE && binding.el?.isFastApply)) {
+                if (!binding.el?.el &&
+                    (type !== _consts__WEBPACK_IMPORTED_MODULE_2__.T_VALUE || (type === _consts__WEBPACK_IMPORTED_MODULE_2__.T_VALUE && binding.el?.isFastApply))) {
                     (0,_error__WEBPACK_IMPORTED_MODULE_4__.throwBindingNotDeclaredInMarkupError)(name);
                 }
                 (0,_html__WEBPACK_IMPORTED_MODULE_0__.applyToMarkup)(binding.el, type, value.newValue);
@@ -1027,9 +1032,12 @@ function getComponentMarkups(state) {
     return (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.map)((0,_helpers__WEBPACK_IMPORTED_MODULE_1__.filter)(state.bindings, (k, v) => !!v?.el?.el && !v?.isParent), (k, v) => [k, v?.el?.el]);
 }
 function createChildrenApi(parentBinding, isManualUse) {
-    const { createComponent, parentState, children, values: { [_consts__WEBPACK_IMPORTED_MODULE_2__.UTIL_KEYS.VALUE]: value }, } = parentBinding;
+    const { createComponent, parentState, children, values: { [_consts__WEBPACK_IMPORTED_MODULE_2__.T_VALUE]: value }, } = parentBinding;
     const create = (value, nextNode, isFirst) => {
         const { el } = parentBinding;
+        if ((0,_helpers__WEBPACK_IMPORTED_MODULE_1__.isEmpty)(el)) {
+            (0,_error__WEBPACK_IMPORTED_MODULE_4__.throwNoMountingPointError)(createComponent);
+        }
         const componentApi = createComponent?.(value, el?.el.parentNode, {
             isNoShadow: true,
             placeholder: isFirst && el?.el,
