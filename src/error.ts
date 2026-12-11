@@ -1,7 +1,7 @@
 import { UTIL_KEYS } from "./consts";
 import { map, toDashCase } from "./helpers";
 
-function shouldBeAddedToMarkupText (name: string) {
+function shouldBeAddedToMarkupText(name: string) {
   return `It should be added to markup as @${toDashCase(name)}`;
 }
 
@@ -20,11 +20,17 @@ export function throwNoDeclaredDependencyError(
   );
 }
 
-export function throwBindingNotDeclaredInMarkupError(
-  name: string
-) {
+export function throwBindingNotDeclaredInMarkupError(name: string) {
   throwError(
     `Tried to change binding "${name}", but it is not declared in markup.\n${shouldBeAddedToMarkupText(name)}`,
+  );
+}
+
+export function throwNoMountingPointError(
+  createComponent: IComponentConsructor,
+) {
+  throwError(
+    `Couldn't create a component because there is no mounting point. It may have been removed by another binding property.\nThe component's markup is\n${createComponent.markup?.outerHTML}`,
   );
 }
 
