@@ -30,7 +30,7 @@ export function throwNoMountingPointError(
   createComponent: IComponentConsructor,
 ) {
   throwError(
-    `Couldn't create a component because there is no mounting point. It may have been removed by another binding property.\nThe component's markup is\n${createComponent.markup?.outerHTML}`,
+    `Couldn't create a component because there is no mounting point.\nIt may have been removed by another binding property, or it may not have been designated altogether initially.\nThe new component's markup is\n${createComponent.markup?.outerHTML}`,
   );
 }
 

@@ -6,7 +6,7 @@ import {
 } from "./state";
 import { addChildMarkup, cloneHTMLMarkup, gatherBindings } from "./html";
 import { prepareStyles } from "./styles";
-import { isObject, copy, isFunction, map, uid } from "./helpers";
+import { isObject, copy, isFunction, map, uid, isDOMElement } from "./helpers";
 import { combineState, combineTemplates } from "./combine";
 import { runStateChangeListeners } from "./lifecycle";
 
@@ -23,7 +23,10 @@ function createTemplate(
 
   const [state, styles] = isObject(stateBehaviour)
     ? [prepareStateSettings(stateBehaviour), prepareStyles(id, styleSheets)]
-    : [{} as IState, prepareStyles(id, stateBehaviour as unknown as string)];
+    : [
+        prepareStateSettings({} as IUserStateBehavior),
+        prepareStyles(id, stateBehaviour as unknown as string),
+      ];
 
   const isAnonymous = !Object.keys(state).length || !!parentId;
 
@@ -57,9 +60,11 @@ function createTemplate(
     ) => createComponent(template, stateValues, target, options),
     {
       ...template,
-      onChange: (handler: IBindongOnChangeHandler) => state.onChange.push(handler),
+      onChange: (handler: IBindongOnChangeHandler) =>
+        state.onChange.push(handler),
       onInit: (handler: IBindongOnInitHandler) => state.onInit.push(handler),
-      onRemove: (handler: IBindongOnInitHandler) => state.onRemove.push(handler),
+      onRemove: (handler: IBindongOnInitHandler) =>
+        state.onRemove.push(handler),
       asPopup: (options: IComponentCreateOptions) =>
         createComponent(template, {}, document.body, {
           ...options,
@@ -71,18 +76,22 @@ function createTemplate(
 
 function createComponent(
   template: ITemplate,
-  stateValues: IStateChangeArgs,
-  target: Element,
+  values: IStateChangeArgs,
+  target: Element = {} as Element,
   options: IComponentCreateOptions = {},
 ) {
+  const [stateValues, mountPoint, createOptions] = isDOMElement(values)
+    ? [{}, values, target]
+    : [values, target, options];
+
   if (template.isAnonymous) {
     copy(template.state, prepareStateSettings(stateValues, true));
   }
 
   const markup = template.markup?.cloneNode(true) as Element;
   const state = copy({}, template.state) as IState;
-  state.parentState = options.parentState;
-  state.parentBinding = options.parentBinding;
+  state.parentState = (createOptions as IComponentCreateOptions).parentState;
+  state.parentBinding = (createOptions as IComponentCreateOptions).parentBinding;
   state.el = markup;
 
   const boundElements = gatherBindings(markup, template.id);
@@ -98,8 +107,8 @@ function createComponent(
 
   const component = { api, ...template, markup, state };
 
-  if (target) {
-    return append(target, component, options);
+  if (mountPoint) {
+    return append(mountPoint as Element, component, createOptions);
   }
 }
 

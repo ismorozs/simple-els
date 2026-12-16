@@ -28,9 +28,11 @@ in your script file.
 [2.3 Anonymous components/templates](#anonymous-components)  
 [2.4 Conditional rendering](#conditional-rendering)  
 [2.5 Unique identifiers](#unique-identifiers)  
-3. [Child-to-parent communication (```send```/```onMessage```)](#communication)  
-4. [Children list manipulation (```ChildrenAPI```)](#childrenapi)  
-5. [Lifecycle hooks (```onChange```)](#lifecycle)  
+3. [Children list manipulation (```ChildrenAPI```)](#childrenapi)  
+4. [Lifecycle hooks (```onChange```, ```onInit``` and  ```onRemove```)](#lifecycle)  
+5. [Component's actions](#compnent-actions)
+6. [Passing the parent's logic down to children](#passing-logic)
+7. [Child-to-parent communication (```send```/```onMessage```)](#communication)  
 
 
 ## Creating component <a name="basics"></a>
@@ -99,9 +101,9 @@ Kebab-cased binding attributes in ```markupWithBidings``` will be mapped to came
 | ```manyWordsBindingName``` | ```@many-words-binding-name```|
 ---
 
-```ComponentStateAndBehavior``` object may as well hold any number of simple state values for different utility purposes that are not bound to any markup.  
+```ComponentStateAndBehavior``` object may as well hold any number of state values for different utility purposes that are not bound to any markup.  
   
-And two special functions [onChange](#lifecycle) for handling component's state changes and [onMessage](#communication) for communication with child components.  
+And a few special optional functions [```onChange```, ```onInit``` and ```onRemove```](#lifecycle) for handling component's state changes and [```onMessage```](#communication) for communication with child components.  
 The general form of the object:
 ```js
 {
@@ -113,8 +115,10 @@ The general form of the object:
   binding2: { ... },
   binding3: { ... },
   ...
-  onChange: StateChangeHandler(Array|Boolean changes, ComponentAPI, HTMLElement markup)
-  onMessage: MessageHandler(Any message, ComponentAPI, ChildrenAPI)
+  onChange?: StateChangeHandler(Array|Boolean changes, ComponentAPI, HTMLElement markup)
+  onInit?: StateInitHandler(ComponentAPI, HTMLElement markup)
+  onRemove?: StateRemoveHandler(ComponentAPI, HTMLElement markup)
+  onMessage?: MessageHandler(Any message, ComponentAPI, ChildrenAPI)
 }
 
 ```
@@ -135,7 +139,7 @@ Each binding can have one or more of the following properties:
     eventName2: EventHandler (event, ComponentAPI) => void
     eventName3: EventHandler (event, ComponentAPI) => void
     ...
-    onChange: StateChangeHandler (Array|Boolean changes, ComponentAPI, HTMLElement markup) => void
+    onChange?: StateChangeHandler (Array|Boolean changes, ComponentAPI, HTMLElement markup) => void
   }
 ```
 | Key | What it represents in HTML element |
@@ -238,11 +242,17 @@ After a ```Component``` is ```create```d, it can actually be attached to the DOM
 ```js
 Component(Node el) => ComponentAPI
 ```
-attach ```Component``` to the DOM inside ```el```
+attaches ```Component``` to the DOM inside ```el```
 ```js
 Component(Object newValues, Node el) => ComponentAPI
 ```
-change ```Component``` state to ```newValues```, and then attach it to the DOM inside ```el```   
+changes ```Component``` state to ```newValues```, and then attaches it to the DOM inside ```el```   
+```js
+Component(Object newValues, Node el, createOptions {}) => ComponentAPI
+```
+changees ```Component``` state to ```newValues```, attaches it to the DOM inside ```el```, and also applies special ```createOptions``` on creation.  
+
+For now, there is only one flag to use, ```isNoShadow``` with which you can create components without usage of ```Shadow DOM``` feature.    
 
 You can also turn ```Component``` into a popup with
 ```js
@@ -638,9 +648,151 @@ create(
 
 ```
 
+
+## Children list manipulation (```ChildrenAPI```) <a name="childrenapi"></a>
+Manually manipulate lists of children components instead of relying on automatic updating from ```ReactiveFunction```s.  
+Or you can just inquire their state.  
+Methods:  
+|Name| What does|
+|---|---|
+|```.get({ Number index })```|gets the component's values at ```index``` position, or all components' values if ```index``` is omitted|
+|```.set({ Object values, Number index })```|sets new ```values``` for the component at ```index``` position |
+|```.push({ Object values })```|adds a new component at the end of the list with specified ```values```|
+|```.insert({ Object values, Number index })```|inserts a new component with specified ```values``` at ```index``` position in the list|
+|```.destroy({ Number index })```| destroys component at ```index``` position in the list and removes it from HTML markup |
+|```.forEach(Callback (ComponentAPI) => void)```|performs ```Callback``` function on each component in the list with ```ComponentAPI``` as an argument|  
+
+```index``` argument inside ```onMessage``` listener is beginning to make sense.  
+  
+  
+
+Direct mutations are not recommended and should be used with care when there's no way the ```ReactiveFunction``` can achieve the same desired result, as they may break the comparing algorithm, ```onChange``` tracking and all subsequent reactive flow.  
+To minimize unpredictable behavior, try to avoid using ```ChildrenAPI``` mutations and ```ReactiveFunction``` simultaneously.
+
+
+## Lifecycle hooks (```onChange```, ```onInit``` and ```onRemove```) <a name="lifecycle"></a>
+These are responsible for tracking and responding to any changes in the component's state and lifecycle.  
+They can be added at the time of component definition inside the aforementioned ```ComponentStateAndBehavior``` object.  
+```js
+ComponentStateAndBehavior {
+  ...
+  onInit: StateInitHandler,
+  onChange: StateChangeHandler,
+  onRemove: StateRemoveHandler,
+}
+```
+Or with the method calls on the already created ```Component``` itself:
+```js
+Component.onInit(StateInitHandler) => void;
+Component.onChange(StateChangeHandler) => void;
+Component.onRemove(StateRemoveHandler) => void;
+```
+### ```onChange()```/```StateChangeHandler```
+```StateChangeHandler``` is a general-purpose state-change handler. It fires whenever any state changes inside the component, after the component is added to the DOM, or before it is removed.  
+It can be appended to a single binding as well as to the whole component definition inside ```ComponentStateAndBehavior``` argument.  
+The signature:
+```js
+onStateChangeHandler(Array|Boolean changes, ComponentAPI, HTMLElement markup)
+```
+Where:  
+```changes``` - the list of keys that were changed, or a flag to determine the component's state    
+```ComponentAPI``` - see [Component manipulation (```ComponentAPI```)](#componentapi)  
+```markup``` - bound element or the whole component markup  
+  
+
+
+Depending on the ```changes```'s value, you can determine the component's state and corresponding course of action:
+
+|Component state| ```changes``` value| Note |
+|---|---|---|
+|Created| ```true``` | ```changes``` is just a positive boolean; time to hook up to outside logic or set up any properties that will be useful for the lifetime of a component | 
+|Updated| [...changed keys] | ```changes``` is an array filled with changed keys; check what exactly is changed and act accordingly | 
+|Before removal| ```false``` | ```changes``` is a negative boolean; perform all required pre-removal operations |  
+
+### ```onInit()```/```StateInitHandler```
+```StateInitHandler``` fires only once after a component is added to the DOM.
+The signature:
+```js
+StateInitHandler(ComponentAPI, HTMLElement markup)
+```
+### ```onRemove()```/```StateRemoveHandler```
+```onStateRemoveHandler``` fires only once before the component is removed from the DOM.
+Almost the same signature:
+```js
+StateRemoveHandler(ComponentAPI, HTMLElement markup)
+```
+  
+  
+With ```StateInitHandler``` and ```StateRemoveHandler``` handlers, you obviously don't need to track exactly what ```changes``` happened in the component.
+
+## Component's actions <a name="compnent-actions"></a>
+It's encapsulated component logic to operate on the component's state.  
+
+It can't be added inside ```ComponentStateAndBehavior``` object directly, but defining it inside the life-cycle hooks, namely ```onInit()``` is a perfect approach.
+
+```js
+create(
+  `<button @button >Click me!</button>`,
+  {
+    onInit: ({ set }) => {
+      set({
+        // setting up a component's action on initialization
+        onClick: () => console.log("Clicked!"),
+      });
+    },
+    button_click: (e, { get }) => {
+      // accessing it in the other part of the component's logic
+      const { onClick } = get();
+      onClick();
+    },
+  },
+  `.button { padding: 5px; margin: 5px; font-size: 18px }`,
+).asPopup();
+```
+## Passing the parents' logic down to children <a name="passing-logic"></a>
+Sometimes the parent component needs to perform an operation, and only a child component can provide it with the right parameters.  
+Such a co-operation can be achieved by passing the parent's action down to a child encapsulating the parent's scope.
+```js
+const Button = create(
+  `<button @button >Click me!</button>`,
+  {
+    button_click: (e, { get }) => {
+      // accessing the parent's action inside a child component
+      const { onButtonClicked, index } = get();
+      onButtonClicked(index);
+    },
+  },
+  `.button { padding: 5px; margin: 5px; font-size: 18px }`,
+);
+
+create(
+  (inject) =>
+    // passing the parent's action down to the children
+    `<div>
+    ${inject(Button, (onButtonClicked) => [
+      { index: 1, onButtonClicked },
+      { index: 2, onButtonClicked },
+      { index: 3, onButtonClicked },
+    ])}
+    <p>Button №<span @index></span> is clicked!</p> 
+  </div>`,
+  {
+    index: "",
+    onInit: ({ set }) => {
+      set({
+        // setting up a component's action on initialization
+        // parent's 'set' method is getting enclosed in 'onButtonClicked'
+        // effectively the whole parent's scope 
+        onButtonClicked: (indexFromChild) => set({ index: indexFromChild }),
+      });
+    },
+  },
+).asPopup();
+```
+
+
 ## Child-to-parent communication (```send```/```onMessage```) <a name="communication"></a>
-Sometimes the parent component needs to perform an operation, and only the child component can provide it with the right parameters.  
-Such a co-operation can be achieved with a child component ```send```ing the required parameters up to the parent, which is waiting for them in ```onMessage``` listener.  
+Another approach to communcation along the components tree would be with the child component ```send```ing the required parameters up to the parent, which would be waiting for them in ```onMessage``` listener.  
 
 ```ComponentAPI.send(message)``` sends any type of data inside ```message``` argument up to its parent components. Because this method is inside ```ComponentAPI```, it is available in any ```EventHandler``` and ```StateChangeHandler``` functions.  
 
@@ -725,47 +877,3 @@ create(
 `,
 ).asPopup();
 ```
-
-
-## Children list manipulation (```ChildrenAPI```) <a name="childrenapi"></a>
-Manually manipulate lists of children components instead of relying on automatic updating from ```ReactiveFunction```s.  
-Or you can just inquire their state.  
-Methods:  
-|Name| What does|
-|---|---|
-|```.get({ Number index })```|gets the component's values at ```index``` position, or all components' values if ```index``` is omitted|
-|```.set({ Object values, Number index })```|sets new ```values``` for the component at ```index``` position |
-|```.push({ Object values })```|adds a new component at the end of the list with specified ```values```|
-|```.insert({ Object values, Number index })```|inserts a new component with specified ```values``` at ```index``` position in the list|
-|```.destroy({ Number index })```| destroys component at ```index``` position in the list and removes it from HTML markup |
-|```.forEach(Callback (ComponentAPI) => void)```|performs ```Callback``` function on each component in the list with ```ComponentAPI``` as an argument|  
-
-```index``` argument inside ```onMessage``` listener is beginning to make sense.  
-  
-  
-
-Direct mutations are not recommended and should be used with care when there's no way the ```ReactiveFunction``` can achieve the same desired result, as they may break the comparing algorithm, ```onChange``` tracking and all subsequent reactive flow.  
-To minimize unpredictable behavior, try to avoid using ```ChildrenAPI``` mutations and ```ReactiveFunction``` simultaneously.
-
-
-## Lifecycle hooks (```onChange```) <a name="lifecycle"></a>
-Only one ```onChange``` function is responsible for tracking and responding to any changes in the component's state and lifecycle.
-It can be appended to a single binding as well as to the whole component definition inside ```ComponentStateAndBehavior``` argument.  
-The signature:
-```js
-onChange(Array|Boolean changes, ComponentAPI, HTMLElement markup)
-```
-Where:  
-```changes``` - the list of keys that were changed, or a flag to determine the component's state    
-```ComponentAPI``` - see [Component manipulation (```ComponentAPI```)](#componentapi)  
-```markup``` - bound element or the whole component markup  
-  
-
-
-Depending on the ```changes```'s value, you can determine the component's state and corresponding course of action:
-
-|Component state| ```changes``` value| Note |
-|---|---|---|
-|Created| ```true``` | ```changes``` is just a positive boolean; time to set up outside logic or side effects | 
-|Updated| [...changed keys] | ```changes``` is an array filled with changed keys; check what exactly is changed and act accordingly | 
-|Before removal| ```false``` | ```changes``` is a negative boolean; perform all required pre-removal operations |  

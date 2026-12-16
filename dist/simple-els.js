@@ -138,6 +138,8 @@ const UTIL_KEYS = {
     MARKUP: "el",
     ON_MESSAGE: "onMessage",
     ON_CHANGE: "onChange",
+    ON_INIT: "onInit",
+    ON_REMOVE: "onRemove",
 };
 const DESTROY_OP = "destroy";
 const REACTIVE_TYPES = [
@@ -151,7 +153,7 @@ const REACTIVE_TYPES = [
     undefined,
 ];
 const T_VALUE = "_";
-const NO_EVENT_TYPES = REACTIVE_TYPES.concat([UTIL_KEYS.ON_CHANGE]);
+const NO_EVENT_TYPES = REACTIVE_TYPES.concat([UTIL_KEYS.ON_CHANGE, UTIL_KEYS.ON_INIT, UTIL_KEYS.ON_REMOVE]);
 const EMPTY_FN = () => { };
 const CHILDREN_LIST_OPERATIONS = [DESTROY_OP, "set", "insert", "push"];
 const FORM_TAGS = ["INPUT", "SELECT", "TEXTAREA"];
@@ -189,7 +191,7 @@ function throwBindingNotDeclaredInMarkupError(name) {
     throwError(`Tried to change binding "${name}", but it is not declared in markup.\n${shouldBeAddedToMarkupText(name)}`);
 }
 function throwNoMountingPointError(createComponent) {
-    throwError(`Couldn't create a component because there is no mounting point. It may have been removed by another binding property.\nThe component's markup is\n${createComponent.markup?.outerHTML}`);
+    throwError(`Couldn't create a component because there is no mounting point.\nIt may have been removed by another binding property, or it may not have been designated altogether initially.\nThe new component's markup is\n${createComponent.markup?.outerHTML}`);
 }
 function throwError(text) {
     throw new Error(text);
@@ -605,7 +607,10 @@ function createTemplate(markupStr, stateBehaviour, styleSheets, parentId) {
         : [(0,_html__WEBPACK_IMPORTED_MODULE_1__.cloneHTMLMarkup)(markupStr), {}];
     const [state, styles] = (0,_helpers__WEBPACK_IMPORTED_MODULE_3__.isObject)(stateBehaviour)
         ? [(0,_state__WEBPACK_IMPORTED_MODULE_0__.prepareStateSettings)(stateBehaviour), (0,_styles__WEBPACK_IMPORTED_MODULE_2__.prepareStyles)(id, styleSheets)]
-        : [{}, (0,_styles__WEBPACK_IMPORTED_MODULE_2__.prepareStyles)(id, stateBehaviour)];
+        : [
+            (0,_state__WEBPACK_IMPORTED_MODULE_0__.prepareStateSettings)({}),
+            (0,_styles__WEBPACK_IMPORTED_MODULE_2__.prepareStyles)(id, stateBehaviour),
+        ];
     const isAnonymous = !Object.keys(state).length || !!parentId;
     (0,_combine__WEBPACK_IMPORTED_MODULE_4__.combineState)(state, childrenState);
     const boundElements = (0,_html__WEBPACK_IMPORTED_MODULE_1__.gatherBindings)(markup, id, true);
@@ -632,14 +637,17 @@ function createTemplate(markupStr, stateBehaviour, styleSheets, parentId) {
         }),
     });
 }
-function createComponent(template, stateValues, target, options = {}) {
+function createComponent(template, values, target = {}, options = {}) {
+    const [stateValues, mountPoint, createOptions] = (0,_helpers__WEBPACK_IMPORTED_MODULE_3__.isDOMElement)(values)
+        ? [{}, values, target]
+        : [values, target, options];
     if (template.isAnonymous) {
         (0,_helpers__WEBPACK_IMPORTED_MODULE_3__.copy)(template.state, (0,_state__WEBPACK_IMPORTED_MODULE_0__.prepareStateSettings)(stateValues, true));
     }
     const markup = template.markup?.cloneNode(true);
     const state = (0,_helpers__WEBPACK_IMPORTED_MODULE_3__.copy)({}, template.state);
-    state.parentState = options.parentState;
-    state.parentBinding = options.parentBinding;
+    state.parentState = createOptions.parentState;
+    state.parentBinding = createOptions.parentBinding;
     state.el = markup;
     const boundElements = (0,_html__WEBPACK_IMPORTED_MODULE_1__.gatherBindings)(markup, template.id);
     const api = state &&
@@ -647,8 +655,8 @@ function createComponent(template, stateValues, target, options = {}) {
             ? (0,_state__WEBPACK_IMPORTED_MODULE_0__.getValues)((0,_state__WEBPACK_IMPORTED_MODULE_0__.prepareStateSettings)(stateValues))
             : stateValues);
     const component = { api, ...template, markup, state };
-    if (target) {
-        return append(target, component, options);
+    if (mountPoint) {
+        return append(mountPoint, component, createOptions);
     }
 }
 function append(parentNode, component, options = {}) {
@@ -1070,6 +1078,9 @@ function createChildrenApi(parentBinding, isManualUse) {
             }
         },
         push: ({ values }) => {
+            if (children.length && typeof children[0] === 'undefined') {
+                (0,_error__WEBPACK_IMPORTED_MODULE_4__.throwNoMountingPointError)(createComponent);
+            }
             const nextNode = children &&
                 children.length &&
                 children[children.length - 1].state.el?.nextSibling;

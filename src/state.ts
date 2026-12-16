@@ -444,6 +444,10 @@ export function createChildrenApi(
       }
     },
     push: ({ values }: IChildrenAPIArgs) => {
+      if (children.length && typeof children[0] === 'undefined') {
+        throwNoMountingPointError(createComponent!);
+      }
+
       const nextNode =
         children &&
         children.length &&

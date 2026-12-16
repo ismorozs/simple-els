@@ -14,6 +14,8 @@ export const UTIL_KEYS = {
   MARKUP: "el",
   ON_MESSAGE: "onMessage",
   ON_CHANGE: "onChange",
+  ON_INIT: "onInit",
+  ON_REMOVE: "onRemove",
 };
 
 export const DESTROY_OP = "destroy";
@@ -31,7 +33,7 @@ export const REACTIVE_TYPES = [
 
 export const T_VALUE = "_"; 
 
-export const NO_EVENT_TYPES = REACTIVE_TYPES.concat([UTIL_KEYS.ON_CHANGE]);
+export const NO_EVENT_TYPES = REACTIVE_TYPES.concat([UTIL_KEYS.ON_CHANGE, UTIL_KEYS.ON_INIT, UTIL_KEYS.ON_REMOVE]);
 
 export const EMPTY_FN = () => {};
 
