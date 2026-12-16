@@ -57,6 +57,9 @@ function createTemplate(
     ) => createComponent(template, stateValues, target, options),
     {
       ...template,
+      onChange: (handler: IBindongOnChangeHandler) => state.onChange.push(handler),
+      onInit: (handler: IBindongOnInitHandler) => state.onInit.push(handler),
+      onRemove: (handler: IBindongOnInitHandler) => state.onRemove.push(handler),
       asPopup: (options: IComponentCreateOptions) =>
         createComponent(template, {}, document.body, {
           ...options,

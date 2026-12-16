@@ -34,7 +34,9 @@ export function prepareStateSettings(
 ) {
   const state: IState = {
     onMessage: stateBehaviour.onMessage || EMPTY_FN,
-    onChange: stateBehaviour.onChange || EMPTY_FN,
+    onChange: [stateBehaviour.onChange || EMPTY_FN],
+    onInit: [stateBehaviour.onInit || EMPTY_FN],
+    onRemove: [stateBehaviour.onRemove || EMPTY_FN],
     bindings: {},
   };
   map(UTIL_KEYS, (_, v) => v).forEach(

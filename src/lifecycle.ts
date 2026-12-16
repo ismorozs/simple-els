@@ -5,7 +5,7 @@ export function runStateChangeListeners(
   changes: string[] | boolean,
   state: IState,
 ) {
-  const { onChange, el } = state;
+  const { onChange, onInit, onRemove, el } = state;
 
   const bindings = getStateBindings(state);
   const componentApi = createStateApi(state);
@@ -18,7 +18,14 @@ export function runStateChangeListeners(
     binding?.values?.onChange?.value?.(change, componentApi, binding.el?.el);
   });
 
-  onChange(changes, componentApi, el);
+  if (changes === true) {
+    onInit.forEach((listener) => listener(componentApi, el));
+  }
+  onChange.forEach((listener) => listener(changes, componentApi, el));
+
+  if (changes === false) {
+    onRemove.forEach((listener) => listener(componentApi, el));
+  }
 
   return componentApi;
 }

@@ -623,6 +623,9 @@ function createTemplate(markupStr, stateBehaviour, styleSheets, parentId) {
     };
     return Object.assign((stateValues, target, options) => createComponent(template, stateValues, target, options), {
         ...template,
+        onChange: (handler) => state.onChange.push(handler),
+        onInit: (handler) => state.onInit.push(handler),
+        onRemove: (handler) => state.onRemove.push(handler),
         asPopup: (options) => createComponent(template, {}, document.body, {
             ...options,
             isPopup: true,
@@ -674,7 +677,7 @@ __webpack_require__.r(__webpack_exports__);
 
 
 function runStateChangeListeners(changes, state) {
-    const { onChange, el } = state;
+    const { onChange, onInit, onRemove, el } = state;
     const bindings = (0,_state__WEBPACK_IMPORTED_MODULE_1__.getStateBindings)(state);
     const componentApi = (0,_state__WEBPACK_IMPORTED_MODULE_1__.createStateApi)(state);
     (0,_helpers__WEBPACK_IMPORTED_MODULE_0__.forEach)(bindings, (name, binding) => {
@@ -684,7 +687,13 @@ function runStateChangeListeners(changes, state) {
         const change = (0,_helpers__WEBPACK_IMPORTED_MODULE_0__.isArray)(changes) ? [name] : changes;
         binding?.values?.onChange?.value?.(change, componentApi, binding.el?.el);
     });
-    onChange(changes, componentApi, el);
+    if (changes === true) {
+        onInit.forEach((listener) => listener(componentApi, el));
+    }
+    onChange.forEach((listener) => listener(changes, componentApi, el));
+    if (changes === false) {
+        onRemove.forEach((listener) => listener(componentApi, el));
+    }
     return componentApi;
 }
 
@@ -807,7 +816,9 @@ __webpack_require__.r(__webpack_exports__);
 function prepareStateSettings(stateBehaviour = {}, noValues) {
     const state = {
         onMessage: stateBehaviour.onMessage || _consts__WEBPACK_IMPORTED_MODULE_2__.EMPTY_FN,
-        onChange: stateBehaviour.onChange || _consts__WEBPACK_IMPORTED_MODULE_2__.EMPTY_FN,
+        onChange: [stateBehaviour.onChange || _consts__WEBPACK_IMPORTED_MODULE_2__.EMPTY_FN],
+        onInit: [stateBehaviour.onInit || _consts__WEBPACK_IMPORTED_MODULE_2__.EMPTY_FN],
+        onRemove: [stateBehaviour.onRemove || _consts__WEBPACK_IMPORTED_MODULE_2__.EMPTY_FN],
         bindings: {},
     };
     (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.map)(_consts__WEBPACK_IMPORTED_MODULE_2__.UTIL_KEYS, (_, v) => v).forEach((v) => delete stateBehaviour[v]);
