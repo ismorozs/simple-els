@@ -118,9 +118,12 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   DESTROY_OP: () => (/* binding */ DESTROY_OP),
 /* harmony export */   EMPTY_FN: () => (/* binding */ EMPTY_FN),
 /* harmony export */   FORM_TAGS: () => (/* binding */ FORM_TAGS),
+/* harmony export */   FUNCS_RETURN_TYPE_OBJECT: () => (/* binding */ FUNCS_RETURN_TYPE_OBJECT),
+/* harmony export */   GLOBAL_CLASS_PREFIX: () => (/* binding */ GLOBAL_CLASS_PREFIX),
 /* harmony export */   NO_EVENT_TYPES: () => (/* binding */ NO_EVENT_TYPES),
 /* harmony export */   REACTIVE_TYPES: () => (/* binding */ REACTIVE_TYPES),
 /* harmony export */   STATE_BEHAVIOUR_DELIMITER: () => (/* binding */ STATE_BEHAVIOUR_DELIMITER),
+/* harmony export */   STATIC_CLASS_ATTRIBUTE: () => (/* binding */ STATIC_CLASS_ATTRIBUTE),
 /* harmony export */   T_VALUE: () => (/* binding */ T_VALUE),
 /* harmony export */   UTIL_KEYS: () => (/* binding */ UTIL_KEYS)
 /* harmony export */ });
@@ -130,6 +133,7 @@ const BINDING_SIGN = {
     CLASS: ".",
     COMPONENT: "&",
 };
+const STATIC_CLASS_ATTRIBUTE = "static-class";
 const UTIL_KEYS = {
     VALUE: STATE_BEHAVIOUR_DELIMITER,
     DEPENDANTS: "dependants",
@@ -157,6 +161,8 @@ const NO_EVENT_TYPES = REACTIVE_TYPES.concat([UTIL_KEYS.ON_CHANGE, UTIL_KEYS.ON_
 const EMPTY_FN = () => { };
 const CHILDREN_LIST_OPERATIONS = [DESTROY_OP, "set", "insert", "push"];
 const FORM_TAGS = ["INPUT", "SELECT", "TEXTAREA"];
+const FUNCS_RETURN_TYPE_OBJECT = ["class", "attrs", "style"];
+const GLOBAL_CLASS_PREFIX = "$";
 
 
 /***/ },
@@ -172,7 +178,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   throwBindingNotDeclaredInMarkupError: () => (/* binding */ throwBindingNotDeclaredInMarkupError),
 /* harmony export */   throwIllegalBindingNameError: () => (/* binding */ throwIllegalBindingNameError),
 /* harmony export */   throwNoDeclaredDependencyError: () => (/* binding */ throwNoDeclaredDependencyError),
-/* harmony export */   throwNoMountingPointError: () => (/* binding */ throwNoMountingPointError)
+/* harmony export */   throwNoMountingPointError: () => (/* binding */ throwNoMountingPointError),
+/* harmony export */   throwWrongReturnTypeError: () => (/* binding */ throwWrongReturnTypeError)
 /* harmony export */ });
 /* harmony import */ var _consts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./consts */ "./src/consts.ts");
 /* harmony import */ var _helpers__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./helpers */ "./src/helpers.ts");
@@ -192,6 +199,9 @@ function throwBindingNotDeclaredInMarkupError(name) {
 }
 function throwNoMountingPointError(createComponent) {
     throwError(`Couldn't create a component because there is no mounting point.\nIt may have been removed by another binding property, or it may not have been designated altogether initially.\nThe new component's markup is\n${createComponent.markup?.outerHTML}`);
+}
+function throwWrongReturnTypeError(bindingName, type, dependencies, value) {
+    throwError(`Wrong return type\n${bindingName}_${type}: (${dependencies}) => returned ${(0,_helpers__WEBPACK_IMPORTED_MODULE_1__.getObjectType)(value)}.\nThe type must be { [string]: string|number|boolean }`);
 }
 function throwError(text) {
     throw new Error(text);
@@ -215,6 +225,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   forEach: () => (/* binding */ forEach),
 /* harmony export */   get: () => (/* binding */ get),
 /* harmony export */   getFilteredKeys: () => (/* binding */ getFilteredKeys),
+/* harmony export */   getObjectType: () => (/* binding */ getObjectType),
 /* harmony export */   getParamNames: () => (/* binding */ getParamNames),
 /* harmony export */   isArray: () => (/* binding */ isArray),
 /* harmony export */   isDOMElement: () => (/* binding */ isDOMElement),
@@ -397,7 +408,6 @@ function isEmpty(obj) {
 
 __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
-/* harmony export */   MARKUP_ACTIONS: () => (/* binding */ MARKUP_ACTIONS),
 /* harmony export */   addChildMarkup: () => (/* binding */ addChildMarkup),
 /* harmony export */   applyToMarkup: () => (/* binding */ applyToMarkup),
 /* harmony export */   cloneHTMLMarkup: () => (/* binding */ cloneHTMLMarkup),
@@ -419,13 +429,9 @@ const MARKUP_ACTIONS = {
     value: ({ el }, value) => (el.value = value),
     text: ({ el }, value) => (el.textContent = value),
     html: ({ el }, value) => (el.innerHTML = value),
-    attrs: ({ el, attrs }, value) => changeAttributes(el, {
-        ...attrs,
-        ...value,
-        class: el.className,
-    }),
-    style: ({ el }, value) => changeStyles(el, value),
-    class: ({ el, classes, templateId }, value) => changeClasses(el, value.map((cls) => `${templateId}${cls}`).concat(classes)),
+    attrs: (markupPointer, attrs) => changeAttributes(markupPointer, attrs),
+    style: ({ el }, styles) => changeStyles(el, styles),
+    class: (markupPointer, classes) => changeClasses(markupPointer, classes),
 };
 function cloneHTMLMarkup(markup) {
     const markupStr = (0,_helpers__WEBPACK_IMPORTED_MODULE_0__.isHTMLString)(markup.trim())
@@ -438,31 +444,28 @@ function convertStringToHTML(markupString) {
     const parsedDocument = parser.parseFromString(markupString, "text/html");
     return parsedDocument.body.firstElementChild;
 }
-function gatherBindings(componentHTML, templateId, dontRemove) {
+function gatherBindings(componentHTML, templateId, isDefineStage) {
     const bindings = {};
     walkNodes(componentHTML, (HTMLNode) => {
-        const { name, el, classes, attrs, isComponent, placeholder } = extractBinding(HTMLNode, templateId, dontRemove);
+        const { name, ...binding } = extractBinding(HTMLNode, templateId, isDefineStage);
         if (name) {
             bindings[name] = {
-                el,
-                classes,
-                attrs,
-                isComponent,
-                placeholder,
+                ...binding,
                 templateId,
             };
         }
     });
     return bindings;
 }
-function extractBinding(el, templateId, dontRemove) {
+function extractBinding(el, templateId, isDefineStage) {
     let binding = {};
     const attrs = {};
     const classes = [];
+    const staticClasses = extractStaticClasses(el, isDefineStage);
     const attributes = el.getAttributeNames();
     for (const attr of attributes) {
         if (attr.startsWith(_consts__WEBPACK_IMPORTED_MODULE_1__.BINDING_SIGN.CLASS)) {
-            (dontRemove && (attrs[attr] = true)) || el.removeAttribute(attr);
+            (isDefineStage && (attrs[attr] = true)) || el.removeAttribute(attr);
             handleClassBinding(el, templateId, attr.slice(_consts__WEBPACK_IMPORTED_MODULE_1__.BINDING_SIGN.CLASS.length), classes);
             continue;
         }
@@ -471,13 +474,13 @@ function extractBinding(el, templateId, dontRemove) {
             if (Object.values(_consts__WEBPACK_IMPORTED_MODULE_1__.UTIL_KEYS).includes(name)) {
                 (0,_error__WEBPACK_IMPORTED_MODULE_3__.throwIllegalBindingNameError)(name);
             }
-            (dontRemove && (attrs[attr] = true)) || el.removeAttribute(attr);
+            (isDefineStage && (attrs[attr] = true)) || el.removeAttribute(attr);
             binding = { name, el };
             handleClassBinding(el, templateId, name, classes);
             continue;
         }
         if (attr.startsWith(_consts__WEBPACK_IMPORTED_MODULE_1__.BINDING_SIGN.COMPONENT)) {
-            (dontRemove && (attrs[attr] = true)) || el.removeAttribute(attr);
+            (isDefineStage && (attrs[attr] = true)) || el.removeAttribute(attr);
             binding = {
                 name: attr.slice(_consts__WEBPACK_IMPORTED_MODULE_1__.BINDING_SIGN.COMPONENT.length),
                 el,
@@ -488,15 +491,25 @@ function extractBinding(el, templateId, dontRemove) {
         }
         attrs[attr] = el.getAttribute(attr);
     }
-    return { ...binding, classes, attrs };
+    return { ...binding, classes, attrs, staticClasses };
+}
+function extractStaticClasses(el, isDefineStage) {
+    let staticClasses = el.getAttribute("class") || "";
+    if (isDefineStage) {
+        el.setAttribute(_consts__WEBPACK_IMPORTED_MODULE_1__.STATIC_CLASS_ATTRIBUTE, staticClasses);
+    }
+    else {
+        staticClasses = el.getAttribute(_consts__WEBPACK_IMPORTED_MODULE_1__.STATIC_CLASS_ATTRIBUTE);
+        el.removeAttribute(_consts__WEBPACK_IMPORTED_MODULE_1__.STATIC_CLASS_ATTRIBUTE);
+    }
+    return staticClasses;
 }
 function handleClassBinding(el, templateId, classesString, classes) {
-    const className = classesString
+    const classNames = classesString
         .split(_consts__WEBPACK_IMPORTED_MODULE_1__.BINDING_SIGN.CLASS)
         .map((cls) => `${templateId}${cls}`);
-    const cls = el.classList;
-    cls.add.apply(cls, className);
-    classes.push.apply(classes, className);
+    el.classList.add.apply(el.classList, classNames);
+    classes.push.apply(classes, classNames);
 }
 function walkNodes(node, cb) {
     cb(node);
@@ -505,21 +518,35 @@ function walkNodes(node, cb) {
 function applyToMarkup(elData, type, value) {
     elData && MARKUP_ACTIONS[type] && MARKUP_ACTIONS[type](elData, value);
 }
-function changeAttributes(el, newAttrs) {
+function changeAttributes({ el, attrs }, dynamicAttrs) {
+    const newAttrs = {
+        ...attrs,
+        class: el.className,
+        style: el.style.cssText,
+        ...dynamicAttrs,
+    };
     for (const name of el.getAttributeNames()) {
         if (!newAttrs[name]) {
             el.removeAttribute(name);
         }
     }
-    Object.entries(newAttrs).forEach(([k, v]) => el.setAttribute(k, v));
+    Object.entries(newAttrs).forEach(([k, v]) => el.setAttribute(k, v?.toString()));
 }
 function changeStyles(el, styles) {
     (0,_helpers__WEBPACK_IMPORTED_MODULE_0__.forEach)(styles, (k, v) => {
         el.style.setProperty((0,_helpers__WEBPACK_IMPORTED_MODULE_0__.toDashCase)(k), (0,_helpers__WEBPACK_IMPORTED_MODULE_0__.addEnding)(v, "px", (0,_helpers__WEBPACK_IMPORTED_MODULE_0__.isNumber)(v)));
     });
 }
-function changeClasses(el, classes) {
-    el.classList.value = classes.join(" ");
+function changeClasses({ el, classes, staticClasses, templateId }, dynamicClasses) {
+    el.classList.value = classes
+        .concat(Object.entries(dynamicClasses)
+        .filter(([k, v]) => v)
+        .map(([k]) => k)
+        .map((cls) => cls.startsWith(_consts__WEBPACK_IMPORTED_MODULE_1__.GLOBAL_CLASS_PREFIX)
+        ? cls.slice(_consts__WEBPACK_IMPORTED_MODULE_1__.GLOBAL_CLASS_PREFIX.length)
+        : `${templateId}${(0,_helpers__WEBPACK_IMPORTED_MODULE_0__.toDashCase)(cls)}`))
+        .concat([staticClasses])
+        .join(" ");
 }
 function setupEventListener(el, type, cb, stateMutator) {
     const fn = (e) => cb(e, stateMutator);
@@ -977,6 +1004,9 @@ function updateDependencies(key, state, realChanges, changes) {
             }
             const prevValue = dependantBindingValue.value;
             const newValue = computeFn(dependencies, state);
+            if (_consts__WEBPACK_IMPORTED_MODULE_2__.FUNCS_RETURN_TYPE_OBJECT.includes(type) && !(0,_helpers__WEBPACK_IMPORTED_MODULE_1__.isObject)(newValue)) {
+                (0,_error__WEBPACK_IMPORTED_MODULE_4__.throwWrongReturnTypeError)(dependant, type, dependencies, newValue);
+            }
             if (prevValue !== newValue) {
                 dependantBindingValue.value = newValue;
                 (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.set)(realChanges, [dependant, type], { newValue, prevValue });

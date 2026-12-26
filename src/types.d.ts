@@ -1,12 +1,13 @@
 type IMarkupPointer = {
   name?: string;
-  el: Node;
+  el: HTMLElement;
   classes?: string[];
   attrs?: Record<string, string>;
   isComponent?: boolean;
-  placeholder?: Node;
+  placeholder?: HTMLElement;
   isFastApply?: boolean;
   templateId?: string;
+  staticClasses?: string;
 };
 
 type IMarkupPointers = Record<string, IMarkupPointer>;

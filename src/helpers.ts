@@ -17,7 +17,7 @@ export function isObject(obj: unknown) {
   return getObjectType(obj) === "[object Object]";
 }
 
-function getObjectType(obj: unknown) {
+export function getObjectType(obj: unknown) {
   return Object.prototype.toString.call(obj);
 }
 

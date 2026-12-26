@@ -21,11 +21,13 @@ import {
   CHILDREN_LIST_OPERATIONS,
   NO_EVENT_TYPES,
   T_VALUE,
+  FUNCS_RETURN_TYPE_OBJECT,
 } from "./consts";
 import { runStateChangeListeners } from "./lifecycle";
 import {
   throwBindingNotDeclaredInMarkupError,
   throwNoMountingPointError,
+  throwWrongReturnTypeError,
 } from "./error";
 
 export function prepareStateSettings(
@@ -286,6 +288,10 @@ function updateDependencies(
       const prevValue = dependantBindingValue.value;
       const newValue = (computeFn as IComputeFunction)(dependencies, state);
 
+      if (FUNCS_RETURN_TYPE_OBJECT.includes(type) && !isObject(newValue)) {
+        throwWrongReturnTypeError(dependant, type, dependencies, newValue);
+      }
+
       if (prevValue !== newValue) {
         dependantBindingValue.value = newValue;
         set(realChanges, [dependant, type], { newValue, prevValue });
@@ -429,7 +435,7 @@ export function createChildrenApi(
     ) as IStateAPI;
 
     if (isFirst && el) {
-      el.el = componentApi?.state.el as Node;
+      el.el = componentApi?.state.el as HTMLElement;
     }
 
     return componentApi;

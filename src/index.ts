@@ -32,7 +32,7 @@ function createTemplate(
 
   combineState(state, childrenState);
 
-  const boundElements = gatherBindings(markup as Element, id, true);
+  const boundElements = gatherBindings(markup as HTMLElement, id, true);
   updateTemplateMarkup(boundElements, state);
 
   const allStyles = map(childrenState, (_, v) => v)
@@ -94,7 +94,7 @@ function createComponent(
   state.parentBinding = (createOptions as IComponentCreateOptions).parentBinding;
   state.el = markup;
 
-  const boundElements = gatherBindings(markup, template.id);
+  const boundElements = gatherBindings(markup as HTMLElement, template.id);
   const api =
     state &&
     setupComponentMarkup(

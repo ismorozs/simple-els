@@ -6,6 +6,8 @@ export const BINDING_SIGN = {
   COMPONENT: "&",
 };
 
+export const STATIC_CLASS_ATTRIBUTE = "static-class";
+
 export const UTIL_KEYS = {
   VALUE: STATE_BEHAVIOUR_DELIMITER,
   DEPENDANTS: "dependants",
@@ -40,3 +42,7 @@ export const EMPTY_FN = () => {};
 export const CHILDREN_LIST_OPERATIONS = [DESTROY_OP, "set", "insert", "push"];
 
 export const FORM_TAGS = ["INPUT", "SELECT", "TEXTAREA"];
+
+export const FUNCS_RETURN_TYPE_OBJECT = ["class", "attrs", "style"];
+
+export const GLOBAL_CLASS_PREFIX = "$";

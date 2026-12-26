@@ -5,31 +5,29 @@ import {
   addEnding,
   isNumber,
 } from "./helpers";
-import { BINDING_SIGN, UTIL_KEYS, FORM_TAGS } from "./consts";
+import {
+  BINDING_SIGN,
+  UTIL_KEYS,
+  FORM_TAGS,
+  GLOBAL_CLASS_PREFIX,
+  STATIC_CLASS_ATTRIBUTE,
+} from "./consts";
 import { addPopupLogic } from "./popup";
 import { throwIllegalBindingNameError } from "./error";
 
-export const MARKUP_ACTIONS = {
+const MARKUP_ACTIONS = {
   [UTIL_KEYS.VALUE]: ({ el, isFastApply }: IMarkupPointer, value: string) =>
-    isFastApply && fastApply(el as HTMLElement, value),
+    isFastApply && fastApply(el, value),
   value: ({ el }: IMarkupPointer, value: string) =>
     ((el as HTMLInputElement).value = value),
   text: ({ el }: IMarkupPointer, value: string) => (el.textContent = value),
-  html: ({ el }: IMarkupPointer, value: string) =>
-    ((el as HTMLElement).innerHTML = value),
-  attrs: ({ el, attrs }: IMarkupPointer, value: Record<string, string>) =>
-    changeAttributes(el as HTMLElement, {
-      ...attrs,
-      ...value,
-      class: (el as HTMLElement).className,
-    }),
-  style: ({ el }: IMarkupPointer, value: Record<string, string>) =>
-    changeStyles(el as HTMLElement, value),
-  class: ({ el, classes, templateId }: IMarkupPointer, value: string[]) =>
-    changeClasses(
-      el as HTMLElement,
-      value.map((cls) => `${templateId}${cls}`).concat(classes as string[]),
-    ),
+  html: ({ el }: IMarkupPointer, value: string) => (el.innerHTML = value),
+  attrs: (markupPointer: IMarkupPointer, attrs: Record<string, string>) =>
+    changeAttributes(markupPointer, attrs),
+  style: ({ el }: IMarkupPointer, styles: Record<string, string>) =>
+    changeStyles(el, styles),
+  class: (markupPointer: IMarkupPointer, classes: Record<string, boolean>) =>
+    changeClasses(markupPointer, classes),
 };
 
 export function cloneHTMLMarkup(markup: string) {
@@ -45,22 +43,21 @@ function convertStringToHTML(markupString: string) {
   return parsedDocument.body.firstElementChild;
 }
 export function gatherBindings(
-  componentHTML: Element,
+  componentHTML: HTMLElement,
   templateId: string,
-  dontRemove?: boolean,
+  isDefineStage?: boolean,
 ) {
   const bindings: IMarkupPointers = {};
 
-  walkNodes(componentHTML, (HTMLNode: Element) => {
-    const { name, el, classes, attrs, isComponent, placeholder } =
-      extractBinding(HTMLNode, templateId, dontRemove);
+  walkNodes(componentHTML, (HTMLNode: HTMLElement) => {
+    const { name, ...binding } = extractBinding(
+      HTMLNode,
+      templateId,
+      isDefineStage,
+    );
     if (name) {
       bindings[name] = {
-        el,
-        classes,
-        attrs,
-        isComponent,
-        placeholder,
+        ...binding,
         templateId,
       };
     }
@@ -70,18 +67,19 @@ export function gatherBindings(
 }
 
 function extractBinding(
-  el: Element,
+  el: HTMLElement,
   templateId: string,
-  dontRemove?: boolean,
+  isDefineStage?: boolean,
 ): IMarkupPointer {
   let binding = {};
   const attrs: Record<string, string | boolean | null> = {};
   const classes: string[] = [];
+  const staticClasses = extractStaticClasses(el, isDefineStage!);
 
   const attributes = el.getAttributeNames();
   for (const attr of attributes) {
     if (attr.startsWith(BINDING_SIGN.CLASS)) {
-      (dontRemove && (attrs[attr] = true)) || el.removeAttribute(attr);
+      (isDefineStage && (attrs[attr] = true)) || el.removeAttribute(attr);
       handleClassBinding(
         el,
         templateId,
@@ -96,14 +94,14 @@ function extractBinding(
       if (Object.values(UTIL_KEYS).includes(name)) {
         throwIllegalBindingNameError(name);
       }
-      (dontRemove && (attrs[attr] = true)) || el.removeAttribute(attr);
+      (isDefineStage && (attrs[attr] = true)) || el.removeAttribute(attr);
       binding = { name, el };
       handleClassBinding(el, templateId, name, classes);
       continue;
     }
 
     if (attr.startsWith(BINDING_SIGN.COMPONENT)) {
-      (dontRemove && (attrs[attr] = true)) || el.removeAttribute(attr);
+      (isDefineStage && (attrs[attr] = true)) || el.removeAttribute(attr);
       binding = {
         name: attr.slice(BINDING_SIGN.COMPONENT.length),
         el,
@@ -116,7 +114,19 @@ function extractBinding(
     attrs[attr] = el.getAttribute(attr);
   }
 
-  return { ...binding, classes, attrs } as IMarkupPointer;
+  return { ...binding, classes, attrs, staticClasses } as IMarkupPointer;
+}
+
+function extractStaticClasses(el: HTMLElement, isDefineStage: boolean) {
+  let staticClasses = el.getAttribute("class") || "";
+  if (isDefineStage) {
+    el.setAttribute(STATIC_CLASS_ATTRIBUTE, staticClasses);
+  } else {
+    staticClasses = el.getAttribute(STATIC_CLASS_ATTRIBUTE) as string;
+    el.removeAttribute(STATIC_CLASS_ATTRIBUTE);
+  }
+
+  return staticClasses;
 }
 
 function handleClassBinding(
@@ -125,16 +135,15 @@ function handleClassBinding(
   classesString: string,
   classes: string[],
 ) {
-  const className = classesString
+  const classNames = classesString
     .split(BINDING_SIGN.CLASS)
     .map((cls) => `${templateId}${cls}`);
-  const cls = el.classList;
 
-  cls.add.apply(cls, className);
-  classes.push.apply(classes, className);
+  el.classList.add.apply(el.classList, classNames);
+  classes.push.apply(classes, classNames);
 }
 
-export function walkNodes(node: Element, cb: (node: Element) => void) {
+export function walkNodes(node: HTMLElement, cb: (node: HTMLElement) => void) {
   cb(node);
 
   Array.prototype.slice.call(node.children).forEach((el) => walkNodes(el, cb));
@@ -148,13 +157,26 @@ export function applyToMarkup(
   elData && MARKUP_ACTIONS[type] && MARKUP_ACTIONS[type](elData, value);
 }
 
-function changeAttributes(el: Element, newAttrs: Record<string, string>) {
+function changeAttributes(
+  { el, attrs }: IMarkupPointer,
+  dynamicAttrs: Record<string, string>,
+) {
+  const newAttrs = {
+    ...attrs,
+    class: el.className,
+    style: el.style.cssText,
+    ...dynamicAttrs,
+  };
+
   for (const name of el.getAttributeNames()) {
-    if (!newAttrs[name]) {
+    if (!newAttrs[name as keyof typeof newAttrs]) {
       el.removeAttribute(name);
     }
   }
-  Object.entries(newAttrs).forEach(([k, v]) => el.setAttribute(k, v));
+
+  Object.entries(newAttrs).forEach(([k, v]) =>
+    el.setAttribute(k, v?.toString()),
+  );
 }
 
 function changeStyles(el: HTMLElement, styles: Record<string, string>) {
@@ -163,8 +185,23 @@ function changeStyles(el: HTMLElement, styles: Record<string, string>) {
   });
 }
 
-function changeClasses(el: HTMLElement, classes: string[]) {
-  el.classList.value = classes.join(" ");
+function changeClasses(
+  { el, classes, staticClasses, templateId }: IMarkupPointer,
+  dynamicClasses: Record<string, boolean>,
+) {
+  el.classList.value = classes!
+    .concat(
+      Object.entries(dynamicClasses)
+        .filter(([k, v]) => v)
+        .map(([k]) => k)
+        .map((cls) =>
+          cls.startsWith(GLOBAL_CLASS_PREFIX)
+            ? cls.slice(GLOBAL_CLASS_PREFIX.length)
+            : `${templateId}${toDashCase(cls)}`,
+        ),
+    )
+    .concat([staticClasses!])
+    .join(" ");
 }
 
 export function setupEventListener(
@@ -184,12 +221,12 @@ export function removeChildMarkup(state: IState, idx: number) {
 
   if (children.length === 1 && el) {
     markup?.parentNode?.replaceChild(el.placeholder as Node, markup);
-    el.el = el.placeholder as Node;
+    el.el = el.placeholder!;
     return;
   }
 
   if (idx === 0) {
-    el.el = markup?.nextSibling as Node;
+    el.el = markup?.nextSibling as HTMLElement;
   }
 
   markup?.parentNode?.removeChild(markup);
