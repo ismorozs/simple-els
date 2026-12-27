@@ -526,11 +526,11 @@ function changeAttributes({ el, attrs }, dynamicAttrs) {
         ...dynamicAttrs,
     };
     for (const name of el.getAttributeNames()) {
-        if (!newAttrs[name]) {
+        if (!newAttrs[(0,_helpers__WEBPACK_IMPORTED_MODULE_0__.toCamelCase)(name)]) {
             el.removeAttribute(name);
         }
     }
-    Object.entries(newAttrs).forEach(([k, v]) => el.setAttribute(k, v?.toString()));
+    Object.entries(newAttrs).forEach(([k, v]) => el.setAttribute((0,_helpers__WEBPACK_IMPORTED_MODULE_0__.toDashCase)(k), v?.toString()));
 }
 function changeStyles(el, styles) {
     (0,_helpers__WEBPACK_IMPORTED_MODULE_0__.forEach)(styles, (k, v) => {

@@ -4,6 +4,7 @@ import {
   toDashCase,
   addEnding,
   isNumber,
+  toCamelCase,
 } from "./helpers";
 import {
   BINDING_SIGN,
@@ -169,13 +170,13 @@ function changeAttributes(
   };
 
   for (const name of el.getAttributeNames()) {
-    if (!newAttrs[name as keyof typeof newAttrs]) {
+    if (!newAttrs[toCamelCase(name) as keyof typeof newAttrs]) {
       el.removeAttribute(name);
     }
   }
 
   Object.entries(newAttrs).forEach(([k, v]) =>
-    el.setAttribute(k, v?.toString()),
+    el.setAttribute(toDashCase(k), v?.toString()),
   );
 }
 

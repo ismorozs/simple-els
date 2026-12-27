@@ -18,7 +18,8 @@ in your script file.
 [1.1 Creating component](#basics)  
 [1.2 Defining component state and behavior](#definingbehavior)  
 [1.3 Short-form defninition](#fast-bindings)  
-[1.4 Dynamic reevaluation (```ReactiveFunction```)](#reactivefunction)  
+[1.4 Dynamic reevaluation/changing element's contents and appearance  
+(```text```, ```value```, ```html```, ```class```, ```style```, ```attrs```)](#reactivefunction)  
 [1.5 Component manipulation (```ComponentAPI```)](#componentapi)  
 [1.6 Attaching created component](#component)  
 [1.7 Example](#basicexample)  
@@ -28,11 +29,10 @@ in your script file.
 [2.3 Anonymous components/templates](#anonymous-components)  
 [2.4 Conditional rendering](#conditional-rendering)  
 [2.5 Unique identifiers](#unique-identifiers)  
-3. [Children list manipulation (```ChildrenAPI```)](#childrenapi)  
-4. [Lifecycle hooks (```onChange```, ```onInit``` and  ```onRemove```)](#lifecycle)  
-5. [Component's actions](#compnent-actions)
-6. [Passing the parent's logic down to children](#passing-logic)
-7. [Child-to-parent communication (```send```/```onMessage```)](#communication)  
+3. [Lifecycle hooks (```onChange```, ```onInit``` and  ```onRemove```)](#lifecycle)  
+4. [Component's actions](#compnent-actions)
+5. [Passing the parent's logic down to children](#passing-logic)
+6. [Child-to-parent communication (```send```/```onMessage```)](#communication)  
 
 
 ## Creating component <a name="basics"></a>
@@ -41,21 +41,24 @@ Library exports only one function ```create```, which creates components that wi
 
 Signature:
 ```js
-create (String markupWithBidings, Object ComponentStateAndBehavior, String styles) => Component
+create (String ComponentMarkup, Object ComponentState, String ComponentStyles) => Component
 ```
 Where:  
-```markupWithBidings``` - HTML string, in which you can add special ```@``` or ```.``` attributes that will make the component more alive.  
-```@``` creates a pointer to an HTML element (let's call them bindings) and adds an encapsulated classname to that element, ```.``` only adds a classname.  
+```CompnentMarkup``` - string of HTML format, in which you can add special ```@``` or ```.``` attributes that will make the component more alive.  
+```@``` creates a pointer to an HTML element and binds it to the ```ComponentState```, thus making it possible to change its appearance and contents dynamically (let's call those pointers bindings from now on). It also adds an encapsulated classname to that element  
+```.``` only adds a classname.  
+
+Classes from external files are added the usual way through ```class``` attribute. As are any standard HTML spec attributes.
 ```js
 `
-  <div .class1 >
+  <div .class1 class="externalClass">
     <p @binding1 .class1 ></p>
-    <p @binding2 .class3 ></p>
-    <p @binding3 .class2.class3 ></p>
+    <p @binding2 .class3 title="Hello"></p>
+    <a @binding3 .class2.class3 ></a>
   </div>
 `
 ```
-```ComponentStateAndBehavior``` - object describing the component's state and bound elements' appearance, and behavior.  
+```ComponentState``` - object describing the component's state and bound elements' appearance, and behavior.  
 ```js
 {
   binding1: { ... },
@@ -63,7 +66,7 @@ Where:
   binding3: { ... },
 }
 ```
-```styles``` - CSS string with styles for the component; class names get encapsulated, so don't worry about name collision.
+```ComponentStyles``` - CSS string with styles for the component; class names get encapsulated, so don't worry about name collision.
 ```js
 `
   .class1 { ... }
@@ -74,10 +77,10 @@ Where:
   
 Function call returns a ```Component``` object that can be called to be attached to the DOM or combined into another component.
 
-## Defining component state and behavior (```ComponentStateAndBehavior```) <a name="definingbehavior"></a>
-To start describing dynamic behavior and appearance of HTML elements, binding keys in ```ComponentStateAndBehavior``` must be given exactly the same names as attributes assigned to such elements in ```markupWithBidings``` only without a ```@``` sign.  
+## Defining component state and behavior (```ComponentState```) <a name="definingbehavior"></a>
+To start describing dynamic behavior and appearance of HTML elements, binding keys in ```ComponentState``` must be given exactly the same names as attributes assigned to such elements in ```ComponentMakup``` only without a ```@``` sign.  
 
-|Key in ```ComponentStateAndBehavior```| corresponding attribute in ```markupWithBidings``` |
+|Key in ```ComponentState```| corresponding attribute in ```ComponentMarkup``` |
 |---|---|
 | ```binding1``` | ```@binding1```| 
 | ```binding2``` | ```@binding2```| 
@@ -85,26 +88,26 @@ To start describing dynamic behavior and appearance of HTML elements, binding ke
 | ... | ... | 
   
 ### Naming conventions considerations
-The library doesn't actually acknowledge capital letters for ```@``` and ```.``` attributes, and it will forcibly convert them to lowercase.  
-For example, camel-cased literal like ```bindnigName``` will be turned into ```bindingname``` on its own at the end, probably causing some confusion.  
-To avoid such confusion, use kebab notation for those attributes in ```markupWithBidings``` if you want to have long expressive binding names, as it is pretty much standard for HTML attributes anyway.
+The library doesn't actually acknowledge capital letters for ```@``` and ```.``` attributes, and it will forcibly convert them to lowercase, as interpreters usually do for attributes in HTML.  
+For example, a camel-cased literal like ```bindnigName``` will be turned into ```bindingname``` on its own at the end, probably causing some confusion.  
+To avoid such confusion, use kebab-case notation for those attributes in ```ComponentMarkup``` if you want to have long expressive binding names.
   
   
 
-Kebab-cased binding attributes in ```markupWithBidings``` will be mapped to camel-cased keys in ```ComponentStateAndBehavior```  
+Kebab-cased binding attributes in ```ComponentMarkup``` will be mapped to camel-cased keys in ```ComponentState```  
   
 
 
-|Key in ```ComponentStateAndBehavior```| corresponding attribute in ```markupWithBidings``` |
+|Key in ```ComponentState```| corresponding attribute in ```ComponentMarkup``` |
 |---|---|
 | ```bindingName``` | ```@binding-name```|
 | ```manyWordsBindingName``` | ```@many-words-binding-name```|
 ---
 
-```ComponentStateAndBehavior``` object may as well hold any number of state values for different utility purposes that are not bound to any markup.  
+```ComponentState``` object may as well hold any number of state values for different utility purposes that are not bound to any markup.  
   
-And a few special optional functions [```onChange```, ```onInit``` and ```onRemove```](#lifecycle) for handling component's state changes and [```onMessage```](#communication) for communication with child components.  
-The general form of the object:
+And a few special optional keys for functions [```onChange```, ```onInit``` and ```onRemove```](#lifecycle) for handling the component's state changes and [```onMessage```](#communication) for communication with child components.  
+The general form of the ```ComponentState``` object:
 ```js
 {
   stateValue1: { ... },
@@ -126,14 +129,14 @@ The general form of the object:
 
 Each binding can have one or more of the following properties:
 ```js
-  binding: {
+  binding {
     _: Any | ReactiveFunction (...dependencies) => Any
     value: String | ReactiveFunction (...dependencies) => String
     text: String | ReactiveFunction (...dependencies) => String
     html: String | ReactiveFunction (...dependencies) => String
     attrs: Object | ReactiveFunction (...dependencies) => Object
     style: Object | ReactiveFunction (...dependencies) => Object
-    class: String[] | ReactiveFunction (...dependencies) => String[]
+    class: Object | ReactiveFunction (...dependencies) => Object
     ...
     eventName1: EventHandler (event, ComponentAPI) => void
     eventName2: EventHandler (event, ComponentAPI) => void
@@ -149,29 +152,25 @@ Each binding can have one or more of the following properties:
 |```html```| ```innerHTML``` property |
 |```attrs```| Object of attribute names and values |
 |```style```| Object of CSS properties and corresponding values |
-|```class```| Array of class name strings |
+|```class```| Object of classes represented as keys, and values as booleans to determine their application to the element |
 |...|...|
 |```eventName```| Event to listen to on the element; can be any legitimate event name |
 
 ```EventHandler``` is a usual event handler function, with the first argument a standard ```Event``` object, and the second ```ComponentAPI```; see [Component manipulation (```ComponentAPI```)](#componentapi)  
-
-```_``` holds the internal value of the binding, and it doesn't directly affect any markup. But it can consequently be used as an argument for  ```ReactiveFunction```s to reevaluate other values or HTML-related properties.  
-  
-    
-```onChange``` - state listener callback that fires up each time ```_``` value of the binding changes. (more details at [Lifecycle hooks](#lifecycle))  
   
 
 State values, of course, can't have properties related to markup.
 ```js
-  stateValue: {
+  stateValue {
     _: Any | ReactiveFunction (...dependencies) => Any,
-    onChange: StateChangeHandler (Array|Boolean changes, ComponentAPI, HTMLElement markup) => void
+    onChange?: StateChangeHandler (Array|Boolean changes, ComponentAPI, HTMLElement markup) => void
   }
 ```
-If ```stateValue``` doesn't need ```onChange``` listener, its value can be assigned directly to the key
-```js
-  stateValue: Any | ReactiveFunction (...dependencies) => Any,
-``` 
+
+```_``` holds the internal value of the named state/binding, and it doesn't directly affect any markup. But it can consequently be used as an argument to  ```ReactiveFunction```s to reevaluate other values or HTML-related properties.  
+  
+    
+```onChange``` - state listener callback that fires up each time ```_``` value of the binding changes. (more details at [Lifecycle hooks](#lifecycle))  
 
 ## Short-form defninition <a name="fast-bindings"></a>  
 You can define a binding in the short key-value form if you want to just display a value on the screen. 
@@ -184,30 +183,37 @@ bindingName: {
 }
 */
 ```
-There's also a short form for all other keys
+```js
+stateName: 'Other default value', /* => 
+stateName: {
+  _: 'Other default value'
+}
+*/
+```
+There are also short forms for all other keys
 ```js
 bindingName_click: () => { console.log("Click!") }
 // bindingName: { click: () => { console.log("Click!") } }
 bindingName_style: () => ({ fontSize: 14 })
-// bindingName: { style: ({ fontSize: 14 }) }
+// bindingName: { style: () => ({ fontSize: 14 }) }
 
 // ...
 ```
 
-## Dynamic reevaluation (```ReactiveFunction```) <a name="reactivefunction"></a>
-Binding properties can change automatically with the help of ```ReactiveFunction```s when one or more other binding properties on the component change.  
-To declare one's binding dependency on the other, put its name in the ```bindingNames``` arguments list of the ```ReactiveFunction```.  
+## Dynamicly changing elements' contents and appearance (```text```, ```value```, ```html```, ```class```, ```style```, ```attrs```) <a name="reactivefunction"></a>
+Binding properties can change automatically with the help of ```text```, ```value```, ```html```, ```class```, ```style```, ```attrs``` keys and ```ReactiveFunction```s assigned to them,  
+when one or more other binding/state values on the component change.  
+To declare one property's dependency on the other, put its name in the ```BindingNames``` arguments list of the ```ReactiveFunction```.  
 ```js
-ReactiveFunction (...bindingNames[]) => computedValue
+ReactiveFunction (...BindingNames[]) => ComputedValue
 ```
-```bindingNames``` is a list of arguments whose values will be retrieved from the ```_``` keys of the corresponding bindings or state values in the component.  
+```BindingNames``` is a list of arguments whose values will be retrieved from the ```_``` keys of the corresponding bindings or state values in the component.  
 
-The type of ```computedValue``` will depend on which binding property it evaluates for.
 ```js
 {
-  a: 'hello', // => a { _: 'hello' }
+  a: 'Hello, ', // => a { _: 'hello' }
   b: {
-    _: 'world'
+    _: 'World!'
   },
   /*
     Extract '_' key values from 'a' and 'b' and calculate a new value for 'c'
@@ -215,16 +221,79 @@ The type of ```computedValue``` will depend on which binding property it evaluat
 
     c._ = a._ + b._
   */
-  c: (a, b) => a + b  // =>  c: { _: (a, b) => a + b }
-
+  c: (a, b) => a + b  /* =>
+  Normalized form: { _: (a, b) => a + b }
+  Resulting value: { _: "Hello, World!" }
+  */
+  x: 10,
+  y: 20,
   d: {
-    class: (c) => [c],
-    style: (a, b) => ({ padding: a, margin: b }),
-    text: (a, b, c) => `Text that changes depending on ${a}, ${b} and ${c} values`, 
-    attrs: (b) => ({ href: `http://example.com/${b}` })
+    text: (a, b, c) => `Text that changes depending on ${a}, ${b} and ${c} values`,
+    class: (x, y) => ({ dynamicClassName: x < y }),
+    style: (x, y) => ({ padding: a, margin: b }),
+  },
+
+  link: {
+    html: (c) => `<strong>${c}</strong>`,
+    attrs: (a, b) => ({ href: `http://example.com/${a}${b}` })
+  },
+
+  formInput: {
+    value: (b) => b
   }
 }
 ```
+The type of returning ```ComputedValue``` depends on which binding property it evaluates for.
+
+```js
+binding/stateValue {
+  _: ReactiveFunction (...BindingNames[]) => Any
+```
+Any value is valid for ```_```, because it won't apply to markup, and it is used only for internal state calculations.
+```js
+  text: ReactiveFunction (...BindingNames[]) => String
+  html: ReactiveFunction (...BindingNames[]) => String
+  value: ReactiveFunction (...BindingNames[]) => String
+```
+```text```, ```html``` and ```value``` must return strings. Because how else would they be applied to markup and change an element's contents.  
+
+```value``` key is applied to form inputs
+```js
+  class: ReactiveFunction (...BindingNames[]) => { 
+    className1: Boolean,
+    className2: Boolean,
+    className3: Boolean,
+    ...
+    $globalClassName1: Boolean,
+    $globalClassName2: Boolean,
+    $globalClassName3: Boolean,
+  }
+```
+```class``` must return an object with keys as classnames and values as booleans to determine if the corresponding class should be applied to the element.  
+
+Because the component's classes are encapsulated and get prefixed internally, if you want to use global classes from an external CSS library or file, you should append ```$``` to those classnames to distinguish them.
+
+```js
+  attrs: ReactiveFunction (...BindingNames[]) => {
+    attributeName1: String,
+    attributeName2: String,
+    attributeName3: String,
+    ...
+  }
+```
+For ```attrs```, keys are attribute names and values are corresponding attribute values.
+
+```js
+  style: ReactiveFunction (...BindingNames[]) => {
+    CSSStyleProperty1: String|Number,
+    CSSStyleProperty2: String|Number,
+    CSSStyleProperty3: String|Number,
+    ...
+  }
+}
+```
+For ```style```, keys are CSS style properties and values are corresponding properties' values.  
+If the CSS style property's value should be described in pixels, simply a numeric value can be assigned.
  
 ## Component manipulation (```ComponentAPI```) <a name="componentapi"></a>
 Through ```ComponentAPI``` object, you can manage created components.  
@@ -234,7 +303,6 @@ Its methods and properties are:
 |```.get()```|returns all the component's values (```_``` keys) at the moment of the call|
 |```.set(Object newValues)```|sets new values for the component's state from the ```newValues``` object|
 |```.send(Any message)```|sends a ```message``` to the parent components (see [Child-to-parent communication](#communication)) |
-|```.destroy()```| destroys the component and removes it from markup (must be used very cautiously with child components; usually it's done automatically) |
 |```markup```|map of all the component's bound DOM elements |
 
 ## Attaching created component <a name="component"></a>
@@ -647,27 +715,6 @@ create(
 ).asPopup();
 
 ```
-
-
-## Children list manipulation (```ChildrenAPI```) <a name="childrenapi"></a>
-Manually manipulate lists of children components instead of relying on automatic updating from ```ReactiveFunction```s.  
-Or you can just inquire their state.  
-Methods:  
-|Name| What does|
-|---|---|
-|```.get({ Number index })```|gets the component's values at ```index``` position, or all components' values if ```index``` is omitted|
-|```.set({ Object values, Number index })```|sets new ```values``` for the component at ```index``` position |
-|```.push({ Object values })```|adds a new component at the end of the list with specified ```values```|
-|```.insert({ Object values, Number index })```|inserts a new component with specified ```values``` at ```index``` position in the list|
-|```.destroy({ Number index })```| destroys component at ```index``` position in the list and removes it from HTML markup |
-|```.forEach(Callback (ComponentAPI) => void)```|performs ```Callback``` function on each component in the list with ```ComponentAPI``` as an argument|  
-
-```index``` argument inside ```onMessage``` listener is beginning to make sense.  
-  
-  
-
-Direct mutations are not recommended and should be used with care when there's no way the ```ReactiveFunction``` can achieve the same desired result, as they may break the comparing algorithm, ```onChange``` tracking and all subsequent reactive flow.  
-To minimize unpredictable behavior, try to avoid using ```ChildrenAPI``` mutations and ```ReactiveFunction``` simultaneously.
 
 
 ## Lifecycle hooks (```onChange```, ```onInit``` and ```onRemove```) <a name="lifecycle"></a>
