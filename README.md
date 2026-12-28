@@ -30,7 +30,7 @@ in your script file.
 [2.4 Conditional rendering](#conditional-rendering)  
 [2.5 Unique identifiers](#unique-identifiers)  
 3. [Lifecycle hooks (```onChange```, ```onInit``` and  ```onRemove```)](#lifecycle)  
-4. [Component's actions](#compnent-actions)
+4. [Component's instance methods (```ComponentActions```)](#compnent-actions)
 5. [Passing the parent's logic down to children](#passing-logic)
 6. [Child-to-parent communication (```send```/```onMessage```)](#communication)  
 
@@ -118,10 +118,10 @@ The general form of the ```ComponentState``` object:
   binding2: { ... },
   binding3: { ... },
   ...
-  onChange?: StateChangeHandler(Array|Boolean changes, ComponentAPI, HTMLElement markup)
-  onInit?: StateInitHandler(ComponentAPI, HTMLElement markup)
-  onRemove?: StateRemoveHandler(ComponentAPI, HTMLElement markup)
-  onMessage?: MessageHandler(Any message, ComponentAPI, ChildrenAPI)
+  onChange?: StateChangeHandler(Array|Boolean changes, ComponentAPI, HTMLElement markup) => ComponentActions
+  onInit?: StateInitHandler(ComponentAPI, HTMLElement markup) => ComponentActions
+  onRemove?: StateRemoveHandler(ComponentAPI, HTMLElement markup) => void
+  onMessage?: MessageHandler(Any message, ComponentAPI, ChildrenAPI) => void
 }
 
 ```
@@ -142,7 +142,7 @@ Each binding can have one or more of the following properties:
     eventName2: EventHandler (event, ComponentAPI) => void
     eventName3: EventHandler (event, ComponentAPI) => void
     ...
-    onChange?: StateChangeHandler (Array|Boolean changes, ComponentAPI, HTMLElement markup) => void
+    onChange?: StateChangeHandler (Array|Boolean changes, ComponentAPI, HTMLElement markup) => ComponentActions
   }
 ```
 | Key | What it represents in HTML element |
@@ -719,9 +719,9 @@ create(
 
 ## Lifecycle hooks (```onChange```, ```onInit``` and ```onRemove```) <a name="lifecycle"></a>
 These are responsible for tracking and responding to any changes in the component's state and lifecycle.  
-They can be added at the time of component definition inside the aforementioned ```ComponentStateAndBehavior``` object.  
+They can be added at the time of component definition inside the aforementioned ```ComponentState``` object.  
 ```js
-ComponentStateAndBehavior {
+ComponentState {
   ...
   onInit: StateInitHandler,
   onChange: StateChangeHandler,
@@ -739,12 +739,13 @@ Component.onRemove(StateRemoveHandler) => void;
 It can be appended to a single binding as well as to the whole component definition inside ```ComponentStateAndBehavior``` argument.  
 The signature:
 ```js
-onStateChangeHandler(Array|Boolean changes, ComponentAPI, HTMLElement markup)
+StateChangeHandler(Array|Boolean changes, ComponentAPI, HTMLElement markup) => ComponentActions
 ```
 Where:  
 ```changes``` - the list of keys that were changed, or a flag to determine the component's state    
 ```ComponentAPI``` - see [Component manipulation (```ComponentAPI```)](#componentapi)  
 ```markup``` - bound element or the whole component markup  
+[```ComponentActions```](#compnent-actions) - a collection of user defined methods that operate on the state of the current component instance.
   
 
 
@@ -760,36 +761,51 @@ Depending on the ```changes```'s value, you can determine the component's state 
 ```StateInitHandler``` fires only once after a component is added to the DOM.
 The signature:
 ```js
-StateInitHandler(ComponentAPI, HTMLElement markup)
+StateInitHandler(ComponentAPI, HTMLElement markup) => ComponentActions
 ```
 ### ```onRemove()```/```StateRemoveHandler```
 ```onStateRemoveHandler``` fires only once before the component is removed from the DOM.
 Almost the same signature:
 ```js
-StateRemoveHandler(ComponentAPI, HTMLElement markup)
+StateRemoveHandler(ComponentAPI, HTMLElement markup) => void
 ```
   
   
 With ```StateInitHandler``` and ```StateRemoveHandler``` handlers, you obviously don't need to track exactly what ```changes``` happened in the component.
 
-## Component's actions <a name="compnent-actions"></a>
-It's encapsulated component logic to operate on the component's state.  
+## Component's instance methods (```ComponentActions```) <a name="compnent-actions"></a>
+For encapsulation and simplicity’s sake, you can put some of the component's logic inside reusable functions.  
 
-It can't be added inside ```ComponentStateAndBehavior``` object directly, but defining it inside the life-cycle hooks, namely ```onInit()``` is a perfect approach.
+Such functions can be added through the objects returned from ```StateInitHandler``` and ```StateChangeHalder```. And then accessed as properties of ```ComponentAPI``` object.  
+```ComponentActions``` get joined together from each of the state handler calls, so you can add them piece by piece as the need arises.
+  
+
+They also can be added directly to the component's state at any time as an additional state property with the use of ```ComponentAPI.set``` method, everywhere where ```ComponentAPI``` is accessible.
 
 ```js
 create(
   `<button @button >Click me!</button>`,
   {
-    onInit: ({ set }) => {
+    onInit: ({ get, set }) => {
+      const onClick = () => {
+        // you can enclose the ComponentAPI methods inside an action as any other variable
+        const { counter } = get();
+        console.log(`Current counter: ${counter}. Incrementing...`);
+        set({ counter: counter + 1 });
+      };
+
       set({
-        // setting up a component's action on initialization
-        onClick: () => console.log("Clicked!"),
+        counter: 0,
+        // adding a component's action to the component's state
+        onClick,
       });
+
+      // returning and setting it up in the ComponentAPI
+      return { onClick };
     },
-    button_click: (e, { get }) => {
-      // accessing it in the other part of the component's logic
-      const { onClick } = get();
+    button_click: (e, { get, onClick }) => {
+      // 'onClick' can be accessed either way as the ComponentAPI's or as the state's property
+      get().onClick();
       onClick();
     },
   },
@@ -798,13 +814,13 @@ create(
 ```
 ## Passing the parents' logic down to children <a name="passing-logic"></a>
 Sometimes the parent component needs to perform an operation, and only a child component can provide it with the right parameters.  
-Such a co-operation can be achieved by passing the parent's action down to a child encapsulating the parent's scope.
+Such a co-operation can be achieved by passing the parent's action down to a child with an enclosed parent's scope.
 ```js
 const Button = create(
   `<button @button >Click me!</button>`,
   {
     button_click: (e, { get }) => {
-      // accessing the parent's action inside a child component
+      // accessing the parent's action and manipulating its state inside a child component
       const { onButtonClicked, index } = get();
       onButtonClicked(index);
     },
@@ -814,7 +830,7 @@ const Button = create(
 
 create(
   (inject) =>
-    // passing the parent's action down to the children
+    // passing the parent's action down to the children as a state value
     `<div>
     ${inject(Button, (onButtonClicked) => [
       { index: 1, onButtonClicked },
@@ -827,9 +843,9 @@ create(
     index: "",
     onInit: ({ set }) => {
       set({
-        // setting up a component's action on initialization
+        // setting up a component's action
         // parent's 'set' method is getting enclosed in 'onButtonClicked'
-        // effectively the whole parent's scope 
+        // effectively, the caller will have access to this scope 
         onButtonClicked: (indexFromChild) => set({ index: indexFromChild }),
       });
     },

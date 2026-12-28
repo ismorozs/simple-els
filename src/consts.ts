@@ -33,11 +33,15 @@ export const REACTIVE_TYPES = [
   undefined,
 ];
 
-export const T_VALUE = "_"; 
+export const T_VALUE = "_";
 
-export const NO_EVENT_TYPES = REACTIVE_TYPES.concat([UTIL_KEYS.ON_CHANGE, UTIL_KEYS.ON_INIT, UTIL_KEYS.ON_REMOVE]);
+export const NO_EVENT_TYPES = REACTIVE_TYPES.concat([
+  UTIL_KEYS.ON_CHANGE,
+  UTIL_KEYS.ON_INIT,
+  UTIL_KEYS.ON_REMOVE,
+]);
 
-export const EMPTY_FN = () => {};
+export const EMPTY_FN = (() => {}) as any;
 
 export const CHILDREN_LIST_OPERATIONS = [DESTROY_OP, "set", "insert", "push"];
 

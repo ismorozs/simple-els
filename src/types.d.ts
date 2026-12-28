@@ -21,9 +21,9 @@ type IUserStateBehavior = Record<
   IUserBindingBehavior | (() => void)
 > & {
   onMessage?: () => void;
-  onChange?: () => void;
-  onInit?: () => void;
-  onRemove?: () => void;
+  onChange?: IBindongOnChangeHandler;
+  onInit?: IBindongOnInitHandler;
+  onRemove?: IBindongOnInitHandler;
 };
 
 type IComputeFunction = (dependecies: string[], state: IState) => any;
@@ -38,12 +38,12 @@ type IBindongOnChangeHandler = (
   change?: string[] | boolean,
   api?: IStateAPI,
   el?: Node,
-) => void;
+) => Record<string, (state: IStateAPI) => void>;
 
 type IBindongOnInitHandler = (
   api?: IStateAPI,
   el?: Node,
-) => void;
+) => Record<string, (state: IStateAPI) => void>;
 
 type IBindingDependants = Record<string, string[]>;
 
@@ -71,6 +71,7 @@ type IState = {
   parentState?: IState;
   parentBinding?: IBinding;
   el?: Node;
+  actions?: Record<string, (state: IStateAPI) => void>;
 };
 
 type IStateOnMessageHandler = (

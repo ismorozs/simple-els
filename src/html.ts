@@ -15,6 +15,7 @@ import {
 } from "./consts";
 import { addPopupLogic } from "./popup";
 import { throwIllegalBindingNameError } from "./error";
+import { createStateApi } from "./state";
 
 const MARKUP_ACTIONS = {
   [UTIL_KEYS.VALUE]: ({ el, isFastApply }: IMarkupPointer, value: string) =>
@@ -209,9 +210,9 @@ export function setupEventListener(
   el: HTMLElement,
   type: string,
   cb: (e: Event, state: IStateAPI) => void,
-  stateMutator: IStateAPI,
+  state: IState,
 ) {
-  const fn = (e: Event) => cb(e, stateMutator);
+  const fn = (e: Event) => cb(e, createStateApi(state));
 
   el.addEventListener(type, fn);
 }

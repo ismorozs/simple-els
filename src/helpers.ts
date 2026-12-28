@@ -220,6 +220,10 @@ export function getFilteredKeys<T>(
   ) as string[];
 }
 
-export function isEmpty (obj: Record<string, unknown>) {
+export function isEmpty(obj: Record<string, unknown>) {
   return !Object.keys(obj).length;
+}
+
+export function flattenObjects<T>(objs: Record<string, T>[]) {
+  return objs.reduce((c, a) => ({ ...a, ...c }), {});
 }

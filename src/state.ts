@@ -40,6 +40,7 @@ export function prepareStateSettings(
     onInit: [stateBehaviour.onInit || EMPTY_FN],
     onRemove: [stateBehaviour.onRemove || EMPTY_FN],
     bindings: {},
+    actions: {}
   };
   map(UTIL_KEYS, (_, v) => v).forEach(
     (v: string) => delete stateBehaviour[v as keyof IUserStateBehavior],
@@ -144,7 +145,7 @@ export function setupComponentMarkup(
         el?.el as HTMLElement,
         event,
         cb.value,
-        createStateApi(state),
+        state,
       ),
     );
   });
@@ -370,6 +371,7 @@ function sendMessage(state: IState, data: any) {
 
 export function createStateApi(state: IState): IStateAPI {
   return {
+    ...state.actions,
     get: getValues.bind(null, state),
     set: setValues.bind(null, state),
     send: sendMessage.bind(null, state),
@@ -450,7 +452,7 @@ export function createChildrenApi(
       }
     },
     push: ({ values }: IChildrenAPIArgs) => {
-      if (children.length && typeof children[0] === 'undefined') {
+      if (children.length && typeof children[0] === "undefined") {
         throwNoMountingPointError(createComponent!);
       }
 

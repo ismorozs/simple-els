@@ -157,8 +157,12 @@ const REACTIVE_TYPES = [
     undefined,
 ];
 const T_VALUE = "_";
-const NO_EVENT_TYPES = REACTIVE_TYPES.concat([UTIL_KEYS.ON_CHANGE, UTIL_KEYS.ON_INIT, UTIL_KEYS.ON_REMOVE]);
-const EMPTY_FN = () => { };
+const NO_EVENT_TYPES = REACTIVE_TYPES.concat([
+    UTIL_KEYS.ON_CHANGE,
+    UTIL_KEYS.ON_INIT,
+    UTIL_KEYS.ON_REMOVE,
+]);
+const EMPTY_FN = (() => { });
 const CHILDREN_LIST_OPERATIONS = [DESTROY_OP, "set", "insert", "push"];
 const FORM_TAGS = ["INPUT", "SELECT", "TEXTAREA"];
 const FUNCS_RETURN_TYPE_OBJECT = ["class", "attrs", "style"];
@@ -222,6 +226,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   copy: () => (/* binding */ copy),
 /* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__),
 /* harmony export */   filter: () => (/* binding */ filter),
+/* harmony export */   flattenObjects: () => (/* binding */ flattenObjects),
 /* harmony export */   forEach: () => (/* binding */ forEach),
 /* harmony export */   get: () => (/* binding */ get),
 /* harmony export */   getFilteredKeys: () => (/* binding */ getFilteredKeys),
@@ -396,6 +401,9 @@ function getFilteredKeys(obj, cb) {
 function isEmpty(obj) {
     return !Object.keys(obj).length;
 }
+function flattenObjects(objs) {
+    return objs.reduce((c, a) => ({ ...a, ...c }), {});
+}
 
 
 /***/ },
@@ -420,6 +428,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _consts__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./consts */ "./src/consts.ts");
 /* harmony import */ var _popup__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./popup */ "./src/popup.ts");
 /* harmony import */ var _error__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./error */ "./src/error.ts");
+/* harmony import */ var _state__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./state */ "./src/state.ts");
+
 
 
 
@@ -548,8 +558,8 @@ function changeClasses({ el, classes, staticClasses, templateId }, dynamicClasse
         .concat([staticClasses])
         .join(" ");
 }
-function setupEventListener(el, type, cb, stateMutator) {
-    const fn = (e) => cb(e, stateMutator);
+function setupEventListener(el, type, cb, state) {
+    const fn = (e) => cb(e, (0,_state__WEBPACK_IMPORTED_MODULE_4__.createStateApi)(state));
     el.addEventListener(type, fn);
 }
 function removeChildMarkup(state, idx) {
@@ -720,12 +730,18 @@ function runStateChangeListeners(changes, state) {
             return;
         }
         const change = (0,_helpers__WEBPACK_IMPORTED_MODULE_0__.isArray)(changes) ? [name] : changes;
-        binding?.values?.onChange?.value?.(change, componentApi, binding.el?.el);
+        state.actions = {
+            ...state.actions,
+            ...binding?.values?.onChange?.value?.(change, componentApi, binding.el?.el)
+        };
     });
     if (changes === true) {
-        onInit.forEach((listener) => listener(componentApi, el));
+        state.actions = (0,_helpers__WEBPACK_IMPORTED_MODULE_0__.flattenObjects)(onInit.map((listener) => listener(componentApi, el)));
     }
-    onChange.forEach((listener) => listener(changes, componentApi, el));
+    state.actions = {
+        ...state.actions,
+        ...(0,_helpers__WEBPACK_IMPORTED_MODULE_0__.flattenObjects)(onChange.map((listener) => listener(changes, componentApi, el)))
+    };
     if (changes === false) {
         onRemove.forEach((listener) => listener(componentApi, el));
     }
@@ -855,6 +871,7 @@ function prepareStateSettings(stateBehaviour = {}, noValues) {
         onInit: [stateBehaviour.onInit || _consts__WEBPACK_IMPORTED_MODULE_2__.EMPTY_FN],
         onRemove: [stateBehaviour.onRemove || _consts__WEBPACK_IMPORTED_MODULE_2__.EMPTY_FN],
         bindings: {},
+        actions: {}
     };
     (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.map)(_consts__WEBPACK_IMPORTED_MODULE_2__.UTIL_KEYS, (_, v) => v).forEach((v) => delete stateBehaviour[v]);
     (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(stateBehaviour, (stateKey, userValue) => {
@@ -917,7 +934,7 @@ function setupComponentMarkup(markupPointers, state, args) {
         if (!(0,_helpers__WEBPACK_IMPORTED_MODULE_1__.isEmpty)(eventListeners) && !el?.el) {
             (0,_error__WEBPACK_IMPORTED_MODULE_4__.throwBindingNotDeclaredInMarkupError)(name);
         }
-        (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(eventListeners, (event, cb) => (0,_html__WEBPACK_IMPORTED_MODULE_0__.setupEventListener)(el?.el, event, cb.value, createStateApi(state)));
+        (0,_helpers__WEBPACK_IMPORTED_MODULE_1__.forEach)(eventListeners, (event, cb) => (0,_html__WEBPACK_IMPORTED_MODULE_0__.setupEventListener)(el?.el, event, cb.value, state));
     });
     return createStateApi(state);
 }
@@ -1062,6 +1079,7 @@ function sendMessage(state, data) {
 }
 function createStateApi(state) {
     return {
+        ...state.actions,
         get: getValues.bind(null, state),
         set: setValues.bind(null, state),
         send: sendMessage.bind(null, state),
@@ -1108,7 +1126,7 @@ function createChildrenApi(parentBinding, isManualUse) {
             }
         },
         push: ({ values }) => {
-            if (children.length && typeof children[0] === 'undefined') {
+            if (children.length && typeof children[0] === "undefined") {
                 (0,_error__WEBPACK_IMPORTED_MODULE_4__.throwNoMountingPointError)(createComponent);
             }
             const nextNode = children &&
